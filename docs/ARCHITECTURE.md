@@ -30,3 +30,8 @@ Local knowledge-file retrieval remains lexical. FTS5 uses token matching and BM2
 
 ## Extension rules
 Keep core functions deterministic and tested. Use parameterized SQL. Test invalid input and security boundaries. Treat retrieved text as untrusted data. Document permissions for future network or write-capable tools.
+
+
+## Memory consolidation candidates
+
+The consolidation subsystem compares active project memory documents using normalized token sets and Jaccard similarity. It excludes archived and superseded records, limits the scan to the 500 most recent documents, and stores candidate pairs with their similarity and shared terms. Candidates are project-scoped and idempotent. This is a lexical duplicate/near-duplicate heuristic, not semantic equivalence detection. Reviewers classify candidates as duplicate, distinct or obsolete. Review decisions are audited; source records are never merged, edited, archived, superseded or deleted automatically.
