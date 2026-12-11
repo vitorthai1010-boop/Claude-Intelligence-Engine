@@ -12,6 +12,7 @@ from cie.consolidation import MemoryConsolidator
 from cie.evidence import EvidenceGraph
 from cie.provenance import SourceProvenance
 from cie.reports import ResearchReports
+from cie.backup import import_project_bundle
 
 settings=Settings.from_env(); store=Store(settings.database_path)
 semantic_memory=SemanticMemory(settings.database_path, EmbeddingClient())
@@ -173,13 +174,10 @@ def cie_export_project(project_id:str)->dict:
 
 @mcp.tool()
 def cie_import_project(backup_json:str,new_project_id:str="")->dict:
-    """Import a versioned JSON backup, including evidence links when present."""
-    result=store.import_project(backup_json,new_project_id)
-    payload=json.loads(backup_json)
-    imported=evidence_graph.import_links(result["project_id"],payload.get("evidence_links",[]),result["id_maps"])
-    result["evidence_links_imported"]=imported
-    result["research_reports_imported"]=research_reports.import_reports(result["project_id"],payload.get("research_reports",[]))
-    return result
+    """Import a versioned project backup atomically across project-scoped subsystems."""
+    return import_project_bundle(
+        store, evidence_graph, research_reports, backup_json, new_project_id
+    )
 
 @mcp.tool()
 def cie_create_research_report(project_id:str,specification_json:str)->dict:

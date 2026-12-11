@@ -27,3 +27,6 @@ jobs:
 
       - name: Run unit tests
         run: python -m pytest
+
+      - name: Run lint
+        run: ruff check .
