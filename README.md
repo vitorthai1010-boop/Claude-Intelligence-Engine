@@ -38,7 +38,7 @@ Claude decides when to call tools and interprets their results. CIE does not run
 - Reviewable conflict and duplicate candidates; claim-to-source evidence graphs; source provenance and human-recorded freshness.
 - Immutable research reports with SHA-256 integrity checks and Markdown rendering.
 - Deterministic response evaluation with weighted criteria, required/forbidden terms, per-criterion coverage and repeatable scores.
-- Planning, local knowledge search, evidence review, output screening and read-only Python inspection.
+- Planning, local knowledge search, evidence review, output screening, read-only Python inspection and explicit dependency graph analysis with cycle and downstream-impact reporting.
 
 **Evaluation limitation:** rubric scores measure literal keyword coverage, not semantic understanding, factual correctness, safety or overall answer quality. A passing result is not proof. Use explicit task-specific criteria and human review for important outputs.
 
