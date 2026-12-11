@@ -28,6 +28,7 @@ class EvidenceGraph:
                     evidence_type TEXT NOT NULL DEFAULT 'other',
                     assessment TEXT NOT NULL DEFAULT 'unreviewed',
                     note TEXT NOT NULL DEFAULT '',
+                    review_note TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL,
                     reviewed_at TEXT,
                     UNIQUE(project_id, claim_id, source_id),
@@ -37,6 +38,9 @@ class EvidenceGraph:
                     FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(claim_source_links)")}
+            if "review_note" not in columns:
+                db.execute("ALTER TABLE claim_source_links ADD COLUMN review_note TEXT NOT NULL DEFAULT ''")
             db.execute("""CREATE INDEX IF NOT EXISTS idx_claim_source_project
                           ON claim_source_links(project_id, claim_id, source_id)""")
 
@@ -111,7 +115,7 @@ class EvidenceGraph:
                 raise ValueError("Unknown project")
             cur = db.execute(
                 """UPDATE claim_source_links
-                   SET assessment=?,note=?,reviewed_at=?
+                   SET assessment=?,review_note=?,reviewed_at=?
                    WHERE id=? AND project_id=?""",
                 (assessment, note, _stamp(), link_id, project_id),
             )
@@ -159,9 +163,9 @@ class EvidenceGraph:
                 db.execute(
                     """INSERT INTO claim_source_links
                        (project_id,claim_id,source_id,relation,evidence_type,assessment,
-                        note,created_at,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?)""",
+                        note,review_note,created_at,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?,?)""",
                     (project_id, claim_map[old_claim], source_map[old_source], relation,
-                     evidence_type, assessment, item.get("note", ""),
+                     evidence_type, assessment, item.get("note", ""), item.get("review_note", ""),
                      item.get("created_at") or _stamp(), item.get("reviewed_at")),
                 )
                 imported += 1
@@ -189,7 +193,7 @@ class EvidenceGraph:
             ).fetchone())
             rows = db.execute(
                 """SELECT l.id AS link_id,l.relation,l.evidence_type,l.assessment,
-                          l.note AS link_note,l.created_at AS linked_at,l.reviewed_at,
+                          l.note AS link_note,l.review_note,l.created_at AS linked_at,l.reviewed_at,
                           s.id AS source_id,s.title,s.url,s.publisher,s.published_date,
                           s.evidence_note,s.created_at AS source_recorded_at
                    FROM claim_source_links l
