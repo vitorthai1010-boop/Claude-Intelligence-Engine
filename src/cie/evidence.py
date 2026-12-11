@@ -55,6 +55,18 @@ class EvidenceGraph:
         if row is None:
             raise ValueError(f"{label} not found in project")
 
+    def validate_source_ids(self, project_id, source_ids):
+        if not isinstance(source_ids, list) or not all(type(x) is int and x > 0 for x in source_ids):
+            raise ValueError("Expected JSON positive integer array")
+        if len(set(source_ids)) != len(source_ids):
+            raise ValueError("Duplicate source IDs are not allowed")
+        with self.connect() as db:
+            if db.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
+                raise ValueError("Unknown project")
+            for source_id in source_ids:
+                self._require_record(db, "sources", source_id, project_id, "Source")
+        return True
+
     def link(self, project_id, claim_id, source_id, relation="contextualizes",
              evidence_type="other", note=""):
         if relation not in self.RELATIONS:
