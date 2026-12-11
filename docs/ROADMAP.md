@@ -24,7 +24,7 @@
 - [x] Reproducible research report snapshots with SHA-256 integrity checks
 
 ## 0.4.0 — Engineering intelligence
-- [ ] Project-level dependency maps
+- [x] Project-level dependency maps (explicit input, cycle detection and impact analysis)
 - [ ] Additional parsers, including Luau
 - [ ] Test-result ingestion
 - [ ] Structured code review checklists
