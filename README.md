@@ -11,7 +11,9 @@ A modular capability layer that gives Claude structured tools, persistent projec
 4. **Research & Evidence:** store source metadata and compare claims with supplied evidence.
 5. **Quality & Verification:** screen deliverables against explicit criteria.
 6. **Code Intelligence:** read-only Python AST inspection.
-7. **Workflow Orchestration:** compose the above tools into model-led workflows.\n8. **Memory Conflict Review:** surface possible inconsistencies for explicit review without silently changing stored facts.
+7. **Workflow Orchestration:** compose the above tools into model-led workflows.
+8. **Memory Conflict Review:** surface possible inconsistencies for explicit review without silently changing stored facts.
+9. **Evidence Graph:** connect claims to sources with typed provenance links and human assessments.
 
 ## Architecture
 ```text
