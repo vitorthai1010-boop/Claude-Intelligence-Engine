@@ -101,6 +101,26 @@ class Store:
             );
             CREATE INDEX IF NOT EXISTS idx_archived_memory_project
                 ON archived_memory_records(project_id);
+            CREATE TABLE IF NOT EXISTS memory_conflicts(
+                id INTEGER PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                left_type TEXT NOT NULL,
+                left_id INTEGER NOT NULL,
+                right_type TEXT NOT NULL,
+                right_id INTEGER NOT NULL,
+                similarity REAL NOT NULL,
+                shared_terms TEXT NOT NULL,
+                signals TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                review_note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                reviewed_at TEXT,
+                UNIQUE(project_id,left_type,left_id,right_type,right_id),
+                CHECK(status IN ('pending','confirmed','dismissed','resolved')),
+                FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_memory_conflicts_project_status
+                ON memory_conflicts(project_id,status,created_at);
             """)
             db.execute("""
                 CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
@@ -387,6 +407,155 @@ class Store:
                 "record_type": record_type, "record_id": record_id,
             })
             return {"deleted": True}
+
+    def detect_memory_conflicts(self, pid, min_similarity=0.15, max_pairs=100):
+        """Find reviewable contradiction candidates using lexical overlap and polarity cues."""
+        try:
+            threshold = float(min_similarity)
+            pair_limit = max(1, min(int(max_pairs), 500))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid detection limits") from exc
+        if not 0.0 <= threshold <= 1.0:
+            raise ValueError("min_similarity must be between 0 and 1")
+        stopwords = {
+            "the", "and", "for", "with", "that", "this", "from", "have", "has",
+            "are", "was", "were", "will", "would", "should", "can", "could",
+            "uma", "umas", "uns", "dos", "das", "com", "para", "por", "que",
+            "este", "esta", "isso", "essa", "esse", "sao", "ser", "foi", "tem",
+        }
+        negations = {"not", "no", "never", "without", "cannot", "can't", "don't",
+                     "doesn't", "isn't", "não", "nao", "nunca", "sem", "jamais"}
+        opposites = {
+            ("enabled", "disabled"), ("active", "inactive"), ("allowed", "forbidden"),
+            ("on", "off"), ("true", "false"), ("available", "unavailable"),
+            ("supports", "unsupported"), ("include", "exclude"),
+            ("ativado", "desativado"), ("ativo", "inativo"), ("permitido", "proibido"),
+            ("ligado", "desligado"), ("inclui", "exclui"),
+        }
+
+        def tokens(value):
+            return {word for word in re.findall(r"[^\W_]+", value.lower(), flags=re.UNICODE)
+                    if len(word) > 1 and word not in stopwords}
+
+        def conflict_signals(left_words, right_words):
+            signals = []
+            if bool(left_words & negations) != bool(right_words & negations):
+                signals.append("negation_mismatch")
+            for first, second in opposites:
+                if (first in left_words and second in right_words) or (
+                    second in left_words and first in right_words
+                ):
+                    signals.append(f"opposite_terms:{first}/{second}")
+            return signals
+
+        with self.connect() as db:
+            self.require(db, pid)
+            docs = db.execute(
+                """SELECT d.doc_id,d.record_type,d.record_id,d.title,d.body
+                   FROM memory_documents d
+                   WHERE d.project_id=?
+                     AND NOT EXISTS (
+                       SELECT 1 FROM archived_memory_records a
+                       WHERE a.project_id=d.project_id AND a.record_type=d.record_type
+                         AND a.record_id=d.record_id
+                     )
+                     AND NOT EXISTS (
+                       SELECT 1 FROM memory_relations r
+                       WHERE r.project_id=d.project_id AND r.to_type=d.record_type
+                         AND r.to_id=d.record_id AND r.relation='supersedes'
+                     )
+                   ORDER BY d.doc_id DESC LIMIT 500""",
+                (pid,),
+            ).fetchall()
+            prepared = []
+            for doc in docs:
+                words = tokens(f"{doc['title']} {doc['body']}")
+                if words:
+                    prepared.append((doc, words))
+            candidates = []
+            new_count = 0
+            for index, (left, left_words) in enumerate(prepared):
+                for right, right_words in prepared[index + 1:]:
+                    shared = left_words & right_words
+                    if len(shared) < 2:
+                        continue
+                    similarity = len(shared) / len(left_words | right_words)
+                    if similarity < threshold:
+                        continue
+                    signals = conflict_signals(left_words, right_words)
+                    if not signals:
+                        continue
+                    first, second = sorted(
+                        ((left["record_type"], left["record_id"]),
+                         (right["record_type"], right["record_id"]))
+                    )
+                    cur = db.execute(
+                        """INSERT OR IGNORE INTO memory_conflicts
+                           (project_id,left_type,left_id,right_type,right_id,similarity,
+                            shared_terms,signals,status,created_at)
+                           VALUES(?,?,?,?,?,?,?,?, 'pending', ?)""",
+                        (pid, first[0], first[1], second[0], second[1],
+                         similarity, json.dumps(sorted(shared)[:20]),
+                         json.dumps(signals), stamp()),
+                    )
+                    new_count += cur.rowcount
+                    conflict = db.execute(
+                        """SELECT * FROM memory_conflicts WHERE project_id=?
+                           AND left_type=? AND left_id=? AND right_type=? AND right_id=?""",
+                        (pid, first[0], first[1], second[0], second[1]),
+                    ).fetchone()
+                    candidates.append(dict(conflict))
+            if new_count:
+                self.audit(db, "memory.conflicts.detect", pid, {
+                    "candidate_count": len(candidates), "new_candidates": new_count,
+                })
+            candidates.sort(key=lambda item: item["similarity"], reverse=True)
+            return {
+                "project_id": pid, "candidates_found": len(candidates),
+                "new_candidates": new_count, "candidates": candidates[:pair_limit],
+                "note": "Heuristic candidates only. Similarity and polarity cues do not prove a contradiction; review each pair before treating it as a conflict.",
+            }
+
+    def list_memory_conflicts(self, pid, status=""):
+        """List conflict candidates and review outcomes for one project."""
+        if status not in {"", "pending", "confirmed", "dismissed", "resolved"}:
+            raise ValueError("Invalid conflict status")
+        with self.connect() as db:
+            self.require(db, pid)
+            query = """SELECT c.*,l.title AS left_title,l.body AS left_excerpt,
+                              r.title AS right_title,r.body AS right_excerpt
+                       FROM memory_conflicts c
+                       LEFT JOIN memory_documents l ON l.project_id=c.project_id
+                         AND l.record_type=c.left_type AND l.record_id=c.left_id
+                       LEFT JOIN memory_documents r ON r.project_id=c.project_id
+                         AND r.record_type=c.right_type AND r.record_id=c.right_id
+                       WHERE c.project_id=?"""
+            params = [pid]
+            if status:
+                query += " AND c.status=?"
+                params.append(status)
+            query += " ORDER BY CASE c.status WHEN 'pending' THEN 0 ELSE 1 END, c.created_at DESC"
+            return [dict(row) for row in db.execute(query, params)]
+
+    def review_memory_conflict(self, pid, conflict_id, status, review_note=""):
+        """Record a review decision without altering either memory record."""
+        if status not in {"confirmed", "dismissed", "resolved"}:
+            raise ValueError("Status must be confirmed, dismissed or resolved")
+        if not isinstance(review_note, str):
+            raise ValueError("review_note must be text")
+        with self.connect() as db:
+            self.require(db, pid)
+            cur = db.execute(
+                """UPDATE memory_conflicts SET status=?,review_note=?,reviewed_at=?
+                   WHERE id=? AND project_id=?""",
+                (status, review_note, stamp(), conflict_id, pid),
+            )
+            if not cur.rowcount:
+                raise ValueError("Conflict candidate not found in project")
+            self.audit(db, "memory.conflict.review", pid, {
+                "conflict_id": conflict_id, "status": status,
+            })
+            return {"conflict_id": conflict_id, "status": status, "reviewed": True}
 
     def export_project(self, pid):
         """Return a versioned JSON backup of one complete project."""
