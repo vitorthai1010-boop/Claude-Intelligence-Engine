@@ -111,6 +111,8 @@ class ResearchReports:
         if len(set(claim_ids)) != len(claim_ids):
             raise ValueError("Duplicate claim IDs are not allowed")
 
+        captured_at = _now()
+        captured_dt = datetime.fromisoformat(captured_at)
         with self.connect() as db:
             project = db.execute("SELECT id,name,description FROM projects WHERE id=?",
                                  (project_id,)).fetchone()
