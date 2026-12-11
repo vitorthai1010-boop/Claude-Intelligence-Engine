@@ -4,6 +4,7 @@
 - Memory capture: `cie_save_note`, `cie_add_decision`, `cie_add_task`, `cie_update_task_status`
 - Memory retrieval and relationships: `cie_search_memory`, `cie_index_memory_embeddings`, `cie_search_memory_semantic`, `cie_link_memory`, `cie_get_memory_context`
 - Conflict review: `cie_detect_memory_conflicts`, `cie_list_memory_conflicts`, `cie_review_memory_conflict`
+- Memory consolidation: `cie_detect_memory_duplicates`, `cie_list_memory_duplicates`, `cie_review_memory_duplicate`
 - Memory lifecycle: `cie_archive_memory_record`, `cie_restore_memory_record`, `cie_delete_memory_record`
 - Project backup: `cie_export_project`, `cie_import_project`
 - Planning and knowledge: `cie_plan_task`, `cie_search_knowledge`
@@ -33,3 +34,10 @@ Array inputs are JSON strings to keep contracts explicit. Tools use the configur
 ## Memory conflict review
 
 Run `cie_detect_memory_conflicts(project_id)` to find possible contradictions among active, non-superseded project memories. The first implementation uses lexical overlap and explicit negation/opposite-state cues; it is a candidate generator, not an NLI model or fact checker. It does not infer truth, rewrite records or create supersession links. Use `cie_list_memory_conflicts` to inspect candidates and `cie_review_memory_conflict` to mark one as `confirmed`, `dismissed` or `resolved`, with a review note. Review decisions are audited and the original memories remain unchanged.
+
+
+## Memory consolidation
+
+Run `cie_detect_memory_duplicates(project_id)` to compare active, non-archived and non-superseded records using token Jaccard similarity. The default threshold is 0.78; up to 500 recent documents are considered and up to 500 candidate pairs can be returned. This is lexical near-duplicate detection, not semantic equivalence or truth verification.
+
+Use `cie_list_memory_duplicates` to inspect candidates and `cie_review_memory_duplicate` to classify each as `duplicate`, `distinct` or `obsolete`, optionally recording a note. Review only records the human decision. It never merges, edits, archives, supersedes or deletes source records. Apply any follow-up manually with the existing relationship and archive tools after checking the original context.
