@@ -11,7 +11,9 @@ A modular capability layer that gives Claude structured tools, persistent projec
 4. **Research & Evidence:** store source metadata and compare claims with supplied evidence.
 5. **Quality & Verification:** screen deliverables against explicit criteria.
 6. **Code Intelligence:** read-only Python AST inspection.
-7. **Workflow Orchestration:** compose the above tools into model-led workflows.\n8. **Memory Conflict Review:** surface possible inconsistencies for explicit review without silently changing stored facts.
+7. **Workflow Orchestration:** compose the above tools into model-led workflows.
+8. **Memory Conflict Review:** surface possible inconsistencies for explicit review without silently changing stored facts.
+9. **Evidence Graph:** connect claims to sources with typed provenance links and human assessments.
 
 ## Architecture
 ```text
@@ -33,7 +35,7 @@ Claude decides when to call tools and interprets their results. CIE does not run
 - SQLite persistence for projects, notes, decisions, tasks, sources, claims and audit events.
 - Ranked FTS5 project-memory search and optional embedding-based semantic retrieval.
 - Semantic vectors are indexed explicitly, stored locally in SQLite, and scoped to each project.
-- Typed memory relationships, archive/restore/deletion, versioned project export/import, reviewable memory-conflict and duplicate-memory candidates, planning, local knowledge search, source registration, evidence review, output screening and Python inspection.
+- Typed memory relationships, archive/restore/deletion, versioned project export/import, reviewable memory-conflict and duplicate-memory candidates, claim-to-source evidence graphs with backup support, planning, local knowledge search, source registration, evidence review, output screening and Python inspection.
 - Read-only AST inspection.
 
 **Retrieval behavior:** FTS5 works without an embedding provider. Semantic retrieval is opt-in and requires an OpenAI-compatible embeddings endpoint configured by the operator. CIE sends memory text to that endpoint only when semantic indexing/search is invoked. No embedding provider or model is bundled, and no network request is made when the endpoint is unset. Semantic similarity is a retrieval signal, not proof of relevance or truth. Archived and superseded records are omitted from semantic results.

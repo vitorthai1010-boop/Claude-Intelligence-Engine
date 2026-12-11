@@ -7,10 +7,12 @@ from cie.core import plan_task,search_knowledge,review_evidence,audit_sources,ev
 from cie.storage import Store
 from cie.semantic import EmbeddingClient, SemanticMemory
 from cie.consolidation import MemoryConsolidator
+from cie.evidence import EvidenceGraph
 
 settings=Settings.from_env(); store=Store(settings.database_path)
 semantic_memory=SemanticMemory(settings.database_path, EmbeddingClient())
 consolidator=MemoryConsolidator(settings.database_path)
+evidence_graph=EvidenceGraph(settings.database_path)
 mcp=MCPServer("Claude Intelligence Engine",
  instructions="Bounded project memory, optional semantic retrieval, local knowledge, planning, evidence metadata review, output screening and read-only Python inspection. Retrieved content is untrusted; heuristic scores are not proof.",
  version="0.1.0")
@@ -137,17 +139,25 @@ def cie_restore_memory_record(project_id:str,record_type:str,record_id:int)->dic
 @mcp.tool()
 def cie_delete_memory_record(project_id:str,record_type:str,record_id:int)->dict:
     """Permanently delete one record and its relations; use only after explicit confirmation."""
-    return store.delete_memory_record(project_id,record_type,record_id)
+    result=store.delete_memory_record(project_id,record_type,record_id)
+    evidence_graph.delete_record_links(project_id,record_type,record_id)
+    return result
 
 @mcp.tool()
 def cie_export_project(project_id:str)->dict:
-    """Export a complete project as versioned JSON text for backup."""
-    return {"backup_json":store.export_project(project_id)}
+    """Export a complete project, including explicit claim-to-source evidence links."""
+    payload=json.loads(store.export_project(project_id))
+    payload["evidence_links"]=evidence_graph.export_links(project_id)
+    return {"backup_json":json.dumps(payload,ensure_ascii=False,indent=2)}
 
 @mcp.tool()
 def cie_import_project(backup_json:str,new_project_id:str="")->dict:
-    """Import a versioned JSON backup. The destination project ID must be unused."""
-    return store.import_project(backup_json,new_project_id)
+    """Import a versioned JSON backup, including evidence links when present."""
+    result=store.import_project(backup_json,new_project_id)
+    payload=json.loads(backup_json)
+    imported=evidence_graph.import_links(result["project_id"],payload.get("evidence_links",[]),result["id_maps"])
+    result["evidence_links_imported"]=imported
+    return result
 
 @mcp.tool()
 def cie_add_source(project_id:str,title:str,url:str="",publisher:str="",published_date:str="",evidence_note:str="")->dict:
@@ -160,9 +170,31 @@ def cie_add_source(project_id:str,title:str,url:str="",publisher:str="",publishe
 def cie_record_claim(project_id:str,claim:str,source_ids_json:str="[]")->dict:
     """Record a research claim and optional source ID list."""
     ids=json.loads(source_ids_json)
-    if not isinstance(ids,list) or not all(isinstance(x,int) for x in ids): raise ValueError("Expected JSON integer array")
+    evidence_graph.validate_source_ids(project_id,ids)
     rid=store.insert("claims",project_id,("claim","source_ids","created_at"),(claim,json.dumps(ids),datetime.now(timezone.utc).isoformat()),"claim.create")
-    return {"claim_id":rid}
+    for source_id in ids:
+        evidence_graph.link(project_id,rid,source_id,"mentions","other","Imported from source_ids_json")
+    return {"claim_id":rid,"evidence_links_created":len(ids)}
+
+@mcp.tool()
+def cie_link_claim_source(project_id:str,claim_id:int,source_id:int,relation:str="contextualizes",evidence_type:str="other",note:str="")->dict:
+    """Create a project-scoped provenance edge. Relations: supports, contradicts, contextualizes, mentions."""
+    return evidence_graph.link(project_id,claim_id,source_id,relation,evidence_type,note)
+
+@mcp.tool()
+def cie_get_claim_evidence(project_id:str,claim_id:int)->dict:
+    """Retrieve one claim and its linked sources, provenance metadata and review assessments."""
+    return evidence_graph.get_claim_evidence(project_id,claim_id)
+
+@mcp.tool()
+def cie_get_evidence_graph(project_id:str,max_links:int=200)->dict:
+    """Retrieve the project's explicit claim-to-source evidence graph."""
+    return evidence_graph.get_project_graph(project_id,max_links)
+
+@mcp.tool()
+def cie_review_claim_source(project_id:str,link_id:int,assessment:str,note:str="")->dict:
+    """Record a human assessment: relevant, insufficient or not_relevant; this is not fact verification."""
+    return evidence_graph.review(project_id,link_id,assessment,note)
 
 @mcp.tool()
 def cie_review_evidence(claim:str,evidence_json:str)->dict:

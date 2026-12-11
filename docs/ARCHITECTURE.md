@@ -35,3 +35,10 @@ Keep core functions deterministic and tested. Use parameterized SQL. Test invali
 ## Memory consolidation candidates
 
 The consolidation subsystem compares active project memory documents using normalized token sets and Jaccard similarity. It excludes archived and superseded records, limits the scan to the 500 most recent documents, and stores candidate pairs with their similarity and shared terms. Candidates are project-scoped and idempotent. This is a lexical duplicate/near-duplicate heuristic, not semantic equivalence detection. Reviewers classify candidates as duplicate, distinct or obsolete. Review decisions are audited; source records are never merged, edited, archived, superseded or deleted automatically.
+
+
+## Claim-to-source evidence graph
+
+The evidence graph stores project-scoped edges between an existing claim and an existing source. Each edge records a relation (`supports`, `contradicts`, `contextualizes` or `mentions`), evidence type, optional note, review assessment and timestamps. Both endpoints are validated against the same project before an edge is created. Duplicate edges are idempotent. Link creation and review decisions are audited.
+
+Graph queries join back to the current claim and source records, returning source title, URL, publisher, publication date and source-recorded timestamp. Project export/import preserves evidence edges and remaps claim/source IDs. Deleting a claim or source removes its evidence edges. The graph is explicit provenance metadata: it does not crawl URLs, authenticate publishers, evaluate whether a source truly supports a claim, or infer truth from edge labels. Human assessments are required.
