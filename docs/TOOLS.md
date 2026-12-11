@@ -29,3 +29,7 @@ Each criterion reports matched/missing terms, forbidden matches, coverage, weigh
 ## Existing capabilities
 
 Semantic retrieval is opt-in and uses an explicitly configured OpenAI-compatible embeddings endpoint. FTS5 remains available without external services. Memory conflicts and duplicates are review candidates only. The evidence graph records claim/source links and human assessments. Source freshness reflects human-recorded checks, not automatic URL verification. Research reports are immutable snapshots with SHA-256 integrity checks.
+
+## Project dependency maps
+
+Use `cie_analyze_dependency_map(nodes_json, dependencies_json)` with arrays of node objects (`id`, optional `label`) and dependency objects (`from`, `to`). Each edge means the `from` node requires the `to` node. The tool returns prerequisite-first topological order when acyclic, cycle-affected nodes, direct relationships and transitive downstream impact. Duplicate edges are ignored. This analyzes only the supplied graph; it does not scan a repository or infer dependencies.
