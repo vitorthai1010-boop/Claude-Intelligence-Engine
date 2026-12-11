@@ -90,6 +90,17 @@ class Store:
                 ON memory_relations(project_id,from_type,from_id);
             CREATE INDEX IF NOT EXISTS idx_memory_relations_to
                 ON memory_relations(project_id,to_type,to_id);
+            CREATE TABLE IF NOT EXISTS archived_memory_records(
+                project_id TEXT NOT NULL,
+                record_type TEXT NOT NULL,
+                record_id INTEGER NOT NULL,
+                archived_at TEXT NOT NULL,
+                PRIMARY KEY(project_id,record_type,record_id),
+                CHECK(record_type IN ('note','decision','task','source','claim')),
+                FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_archived_memory_project
+                ON archived_memory_records(project_id);
             """)
             db.execute("""
                 CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
@@ -300,6 +311,230 @@ class Store:
                 "note": "Relations are user-recorded links, not automatically verified facts. Superseded records are retained as history.",
             }
 
+    def archive_memory_record(self, pid, record_type, record_id):
+        """Hide a record from default search without deleting its history."""
+        allowed = {"note", "decision", "task", "source", "claim"}
+        if record_type not in allowed:
+            raise ValueError("Unsupported memory record type")
+        table = record_type + "s"
+        with self.connect() as db:
+            self.require(db, pid)
+            exists = db.execute(
+                f"SELECT 1 FROM {table} WHERE id=? AND project_id=?",
+                (record_id, pid),
+            ).fetchone()
+            if exists is None:
+                raise ValueError("Memory record not found in project")
+            cur = db.execute(
+                """INSERT OR IGNORE INTO archived_memory_records
+                   (project_id,record_type,record_id,archived_at) VALUES(?,?,?,?)""",
+                (pid, record_type, record_id, stamp()),
+            )
+            if cur.rowcount:
+                self.audit(db, "memory.archive", pid, {
+                    "record_type": record_type, "record_id": record_id,
+                })
+            return {"archived": cur.rowcount > 0}
+
+    def restore_memory_record(self, pid, record_type, record_id):
+        """Restore an archived record to default search results."""
+        allowed = {"note", "decision", "task", "source", "claim"}
+        if record_type not in allowed:
+            raise ValueError("Unsupported memory record type")
+        with self.connect() as db:
+            self.require(db, pid)
+            cur = db.execute(
+                """DELETE FROM archived_memory_records
+                   WHERE project_id=? AND record_type=? AND record_id=?""",
+                (pid, record_type, record_id),
+            )
+            if cur.rowcount:
+                self.audit(db, "memory.restore", pid, {
+                    "record_type": record_type, "record_id": record_id,
+                })
+            return {"restored": cur.rowcount > 0}
+
+    def delete_memory_record(self, pid, record_type, record_id):
+        """Permanently delete one record and its search/relationship metadata."""
+        allowed = {"note", "decision", "task", "source", "claim"}
+        if record_type not in allowed:
+            raise ValueError("Unsupported memory record type")
+        table = record_type + "s"
+        with self.connect() as db:
+            self.require(db, pid)
+            exists = db.execute(
+                f"SELECT 1 FROM {table} WHERE id=? AND project_id=?",
+                (record_id, pid),
+            ).fetchone()
+            if exists is None:
+                raise ValueError("Memory record not found in project")
+            db.execute(
+                """DELETE FROM memory_relations WHERE project_id=? AND
+                   ((from_type=? AND from_id=?) OR (to_type=? AND to_id=?))""",
+                (pid, record_type, record_id, record_type, record_id),
+            )
+            db.execute(
+                """DELETE FROM archived_memory_records
+                   WHERE project_id=? AND record_type=? AND record_id=?""",
+                (pid, record_type, record_id),
+            )
+            db.execute(
+                "DELETE FROM memory_documents WHERE project_id=? AND record_type=? AND record_id=?",
+                (pid, record_type, record_id),
+            )
+            db.execute(f"DELETE FROM {table} WHERE id=? AND project_id=?", (record_id, pid))
+            self.audit(db, "memory.delete", pid, {
+                "record_type": record_type, "record_id": record_id,
+            })
+            return {"deleted": True}
+
+    def export_project(self, pid):
+        """Return a versioned JSON backup of one complete project."""
+        tables = ("notes", "decisions", "tasks", "sources", "claims")
+        with self.connect() as db:
+            project = db.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
+            if project is None:
+                raise ValueError("Unknown project")
+            payload = {
+                "schema_version": 1,
+                "exported_at": stamp(),
+                "project": dict(project),
+                "records": {},
+                "relations": [],
+                "archived_records": [],
+            }
+            for table in tables:
+                payload["records"][table] = [
+                    dict(row) for row in db.execute(
+                        f"SELECT * FROM {table} WHERE project_id=? ORDER BY id", (pid,)
+                    )
+                ]
+            payload["relations"] = [
+                dict(row) for row in db.execute(
+                    """SELECT from_type,from_id,relation,to_type,to_id,created_at
+                       FROM memory_relations WHERE project_id=? ORDER BY id""", (pid,)
+                )
+            ]
+            payload["archived_records"] = [
+                dict(row) for row in db.execute(
+                    """SELECT record_type,record_id,archived_at
+                       FROM archived_memory_records WHERE project_id=?
+                       ORDER BY record_type,record_id""", (pid,)
+                )
+            ]
+            return json.dumps(payload, ensure_ascii=False, indent=2)
+
+    def import_project(self, backup_json, new_project_id=""):
+        """Import a versioned project backup under a fresh project ID."""
+        try:
+            payload = json.loads(backup_json)
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise ValueError("Invalid backup JSON") from exc
+        if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+            raise ValueError("Unsupported backup schema version")
+        project = payload.get("project")
+        records = payload.get("records")
+        if not isinstance(project, dict) or not isinstance(records, dict):
+            raise ValueError("Backup is missing project or records")
+        pid = str(new_project_id or project.get("id") or "").strip()
+        name = project.get("name")
+        description = project.get("description", "")
+        if not pid or not isinstance(name, str) or not name.strip():
+            raise ValueError("A project ID and non-empty project name are required")
+        if not isinstance(description, str):
+            raise ValueError("Invalid project description")
+        tables = {
+            "notes": ("content", "tags", "created_at"),
+            "decisions": ("decision", "rationale", "created_at"),
+            "tasks": ("title", "status", "created_at", "updated_at"),
+            "sources": ("title", "url", "publisher", "published_date", "evidence_note", "created_at"),
+            "claims": ("claim", "source_ids", "created_at"),
+        }
+        for table in tables:
+            if not isinstance(records.get(table), list):
+                raise ValueError(f"Backup records.{table} must be an array")
+            if not all(isinstance(row, dict) for row in records[table]):
+                raise ValueError(f"Backup records.{table} contains an invalid row")
+        relations = payload.get("relations", [])
+        archived = payload.get("archived_records", [])
+        if not isinstance(relations, list) or not all(isinstance(x, dict) for x in relations):
+            raise ValueError("Backup relations must be an array")
+        if not isinstance(archived, list) or not all(isinstance(x, dict) for x in archived):
+            raise ValueError("Backup archived_records must be an array")
+
+        id_maps = {kind: {} for kind in ("note", "decision", "task", "source", "claim")}
+        with self.connect() as db:
+            if db.execute("SELECT 1 FROM projects WHERE id=?", (pid,)).fetchone():
+                raise ValueError("Project ID already exists; choose a new ID")
+            db.execute(
+                "INSERT INTO projects(id,name,description,created_at) VALUES(?,?,?,?)",
+                (pid, name, description, stamp()),
+            )
+            for table, columns in tables.items():
+                kind = table[:-1]
+                for row in records[table]:
+                    old_id = row.get("id")
+                    if not isinstance(old_id, int) or old_id <= 0:
+                        raise ValueError(f"Invalid {table} record ID")
+                    values = []
+                    for column in columns:
+                        if column not in row:
+                            raise ValueError(f"Missing {table}.{column}")
+                        values.append(row[column])
+                    if table == "claims":
+                        try:
+                            old_sources = json.loads(row["source_ids"])
+                        except (TypeError, json.JSONDecodeError) as exc:
+                            raise ValueError("Invalid claim source_ids") from exc
+                        if not isinstance(old_sources, list):
+                            raise ValueError("Invalid claim source_ids")
+                        values[1] = json.dumps([
+                            id_maps["source"].get(source_id, source_id)
+                            for source_id in old_sources
+                        ])
+                    names = ",".join(("project_id", *columns))
+                    marks = ",".join("?" for _ in range(len(columns) + 1))
+                    cur = db.execute(
+                        f"INSERT INTO {table}({names}) VALUES({marks})",
+                        (pid, *values),
+                    )
+                    id_maps[kind][old_id] = int(cur.lastrowid)
+                    inserted = db.execute(
+                        f"SELECT * FROM {table} WHERE id=?", (cur.lastrowid,)
+                    ).fetchone()
+                    self._index_record(db, table, inserted)
+
+            allowed = {"note", "decision", "task", "source", "claim"}
+            allowed_relations = {"relates_to", "supersedes", "blocks", "implements"}
+            for link in relations:
+                ft, tt, relation = link.get("from_type"), link.get("to_type"), link.get("relation")
+                if ft not in allowed or tt not in allowed or relation not in allowed_relations:
+                    raise ValueError("Backup contains an invalid memory relation")
+                old_from, old_to = link.get("from_id"), link.get("to_id")
+                if old_from not in id_maps[ft] or old_to not in id_maps[tt]:
+                    raise ValueError("Backup relation references a missing record")
+                db.execute(
+                    """INSERT INTO memory_relations
+                       (project_id,from_type,from_id,relation,to_type,to_id,created_at)
+                       VALUES(?,?,?,?,?,?,?)""",
+                    (pid, ft, id_maps[ft][old_from], relation, tt, id_maps[tt][old_to],
+                     link.get("created_at") or stamp()),
+                )
+            for item in archived:
+                kind, old_id = item.get("record_type"), item.get("record_id")
+                if kind not in allowed or old_id not in id_maps[kind]:
+                    raise ValueError("Backup archive references a missing record")
+                db.execute(
+                    """INSERT INTO archived_memory_records
+                       (project_id,record_type,record_id,archived_at) VALUES(?,?,?,?)""",
+                    (pid, kind, id_maps[kind][old_id], item.get("archived_at") or stamp()),
+                )
+            self.audit(db, "project.import", pid, {
+                "source_project_id": project.get("id"),
+                "record_counts": {table: len(records[table]) for table in tables},
+            })
+        return {"project_id": pid, "name": name, "id_maps": id_maps}
+
     def search_memory(self, pid, query, limit=5):
         """Rank project records with FTS5; results are untrusted context, not verified facts."""
         if not isinstance(query, str) or not query.strip():
@@ -324,6 +559,11 @@ class Store:
                          WHERE r.project_id=d.project_id
                            AND r.to_type=d.record_type AND r.to_id=d.record_id
                            AND r.relation='supersedes'
+                     )
+                     AND NOT EXISTS (
+                         SELECT 1 FROM archived_memory_records a
+                         WHERE a.project_id=d.project_id
+                           AND a.record_type=d.record_type AND a.record_id=d.record_id
                      )
                    ORDER BY rank ASC LIMIT ?""",
                 (expression, pid, safe_limit),
