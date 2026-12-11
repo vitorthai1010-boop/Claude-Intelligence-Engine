@@ -87,3 +87,30 @@ def test_invalid_assessment_is_rejected(tmp_path):
 
     with pytest.raises(ValueError, match="Assessment must be"):
         graph.review("alpha", link["id"], "true")
+
+def test_evidence_links_export_and_import_with_remapped_ids(tmp_path):
+    store, graph, claim_id, source_id = _setup(tmp_path / "cie.sqlite3")
+    link = graph.link("alpha", claim_id, source_id, "supports", "documentation", "Original link note")["link"]
+    graph.review("alpha", link["id"], "relevant", "Human reviewed.")
+
+    exported = graph.export_links("alpha")
+    store.create_project("copy", "Copy")
+    copied_claim = store.insert(
+        "claims", "copy", ("claim", "source_ids", "created_at"),
+        ("Copied claim", "[]", "2026-12-11T00:00:00+00:00"), "claim.create",
+    )
+    copied_source = store.insert(
+        "sources", "copy",
+        ("title", "url", "publisher", "published_date", "evidence_note", "created_at"),
+        ("Copied source", "", "", "", "", "2026-12-11T00:00:00+00:00"), "source.create",
+    )
+    count = graph.import_links("copy", exported, {
+        "claim": {claim_id: copied_claim}, "source": {source_id: copied_source},
+    })
+    restored = graph.get_claim_evidence("copy", copied_claim)["evidence"][0]
+
+    assert count == 1
+    assert restored["relation"] == "supports"
+    assert restored["link_note"] == "Original link note"
+    assert restored["review_note"] == "Human reviewed."
+    assert restored["assessment"] == "relevant"
