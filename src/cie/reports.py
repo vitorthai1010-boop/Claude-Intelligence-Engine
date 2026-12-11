@@ -190,7 +190,7 @@ class ResearchReports:
                  json.dumps({"report_id": cur.lastrowid, "sha256": digest}), created_at),
             )
             return {"report_id": cur.lastrowid, "project_id": project_id,
-                    "content_sha256": digest, "snapshot": snapshot,\n                    "markdown": self.render_markdown(snapshot)}
+                    "content_sha256": digest, "snapshot": snapshot, "markdown": self.render_markdown(snapshot)}
 
     def get(self, project_id, report_id):
         with self.connect() as db:
