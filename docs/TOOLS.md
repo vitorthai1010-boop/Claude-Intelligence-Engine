@@ -4,6 +4,7 @@
 - Memory capture: `cie_save_note`, `cie_add_decision`, `cie_add_task`, `cie_update_task_status`
 - Memory retrieval and relationships: `cie_search_memory`, `cie_index_memory_embeddings`, `cie_search_memory_semantic`, `cie_link_memory`, `cie_get_memory_context`
 - Conflict review: `cie_detect_memory_conflicts`, `cie_list_memory_conflicts`, `cie_review_memory_conflict`
+- Consolidation review: `cie_detect_memory_consolidation_candidates`, `cie_list_memory_consolidation_candidates`, `cie_review_memory_consolidation_candidate`
 - Memory lifecycle: `cie_archive_memory_record`, `cie_restore_memory_record`, `cie_delete_memory_record`
 - Project backup: `cie_export_project`, `cie_import_project`
 - Planning and knowledge: `cie_plan_task`, `cie_search_knowledge`
