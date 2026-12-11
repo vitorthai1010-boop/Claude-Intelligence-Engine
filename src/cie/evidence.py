@@ -134,7 +134,7 @@ class EvidenceGraph:
             if db.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
                 raise ValueError("Unknown project")
             return [dict(row) for row in db.execute(
-                """SELECT claim_id,source_id,relation,evidence_type,assessment,note,
+                """SELECT claim_id,source_id,relation,evidence_type,assessment,note,review_note,
                           created_at,reviewed_at
                    FROM claim_source_links WHERE project_id=? ORDER BY id""",
                 (project_id,),
