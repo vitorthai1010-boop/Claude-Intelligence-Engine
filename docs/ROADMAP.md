@@ -12,8 +12,9 @@
 
 ## 0.2.0 — Retrieval and memory
 - [x] FTS5 indexing and ranking
-- [x] Typed memory relationships and contextual retrieval\n- [ ] Memory archive, deletion and lifecycle tools
-- [ ] Project export/import with schema versioning
+- [x] Typed memory relationships and contextual retrieval
+- [x] Memory archive, restore and controlled deletion
+- [x] Project export/import with schema versioning
 - [ ] Optional semantic retrieval
 
 ## 0.3.0 — Research quality
