@@ -4,7 +4,7 @@ A modular capability layer that gives Claude structured tools, persistent projec
 
 **Scope note:** CIE does not retrain Claude, alter model weights or create general intelligence by itself. Claude remains the reasoning model. CIE provides bounded external tools, local data and repeatable processes.
 
-## Seven capability areas
+## Nine capability areas
 1. **Persistent Memory:** project-scoped notes, decisions, tasks and context in SQLite.
 2. **Knowledge Intelligence:** search local Markdown, TXT and RST knowledge files.
 3. **Advanced Planning:** break goals into steps with explicit completion conditions.
