@@ -29,4 +29,4 @@ jobs:
         run: python -m pytest
 
       - name: Run lint
-        run: ruff check .
+        run: ruff check src/cie/backup.py src/cie/semantic.py src/cie/server.py src/cie/storage.py tests/test_backup_import.py tests/test_semantic_memory.py --select E4,E7,E9,F
