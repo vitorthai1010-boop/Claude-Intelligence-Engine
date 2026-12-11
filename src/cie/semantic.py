@@ -102,8 +102,9 @@ class SemanticMemory:
             if db.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
                 raise ValueError("Unknown project")
             docs = db.execute(
-                "SELECT doc_id,record_type,record_id,title,body FROM memory_documents WHERE project_id=? ORDER BY doc_id LIMIT ?",
-                (project_id, max_documents),
+                """SELECT doc_id,record_type,record_id,title,body
+                   FROM memory_documents WHERE project_id=? ORDER BY doc_id DESC""",
+                (project_id,),
             ).fetchall()
             existing = {
                 (row["record_type"], row["record_id"]): row["content_hash"]
@@ -113,15 +114,21 @@ class SemanticMemory:
                 )
             }
             pending = []
+            unchanged = 0
             for doc in docs:
                 text = f'{doc["title"]}\n{doc["body"]}'
                 digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
                 key = (doc["record_type"], doc["record_id"])
                 if existing.get(key) != digest:
                     pending.append((doc, text, digest))
+                else:
+                    unchanged += 1
+
+        # Process newest pending documents first; older ones remain eligible on later calls.
+        selected = pending[:max_documents]
         indexed = 0
-        for offset in range(0, len(pending), batch_size):
-            batch = pending[offset:offset + batch_size]
+        for offset in range(0, len(selected), batch_size):
+            batch = selected[offset:offset + batch_size]
             vectors = self.client.embed([item[1] for item in batch])
             if len(vectors) != len(batch) or any(not _valid_vector(vector) for vector in vectors):
                 raise RuntimeError("Embedding provider returned invalid batch dimensions")
@@ -137,8 +144,14 @@ class SemanticMemory:
                          digest, json.dumps(vector)),
                     )
                     indexed += 1
-        return {"indexed": indexed, "skipped": len(docs) - len(pending),
-                "documents_seen": len(docs), "configured": True, "model": self.client.model}
+        return {
+            "indexed": indexed,
+            "skipped": unchanged,
+            "documents_seen": len(docs),
+            "remaining": len(pending) - len(selected),
+            "configured": True,
+            "model": self.client.model,
+        }
 
     def search(self, project_id, query, limit=5):
         if not isinstance(query, str) or not query.strip():
