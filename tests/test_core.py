@@ -22,7 +22,7 @@ def test_knowledge_search(tmp_path:Path):
     assert search_knowledge("planets Sun",tmp_path)
 
 def test_python_inspection_is_read_only(tmp_path:Path):
-    (tmp_path/"a.py").write_text("class A:\\n    def run(self): pass\\n",encoding="utf-8")
+    (tmp_path/"a.py").write_text("class A:\n    def run(self): pass\n",encoding="utf-8")
     result=inspect_python_file("a.py",tmp_path)
     assert result["syntax_valid"] and not result["execution_performed"]
 
