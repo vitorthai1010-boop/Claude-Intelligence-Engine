@@ -322,7 +322,7 @@ class Store:
                      AND NOT EXISTS (
                          SELECT 1 FROM memory_relations r
                          WHERE r.project_id=d.project_id
-                           AND r.from_type=d.record_type AND r.from_id=d.record_id
+                           AND r.to_type=d.record_type AND r.to_id=d.record_id
                            AND r.relation='supersedes'
                      )
                    ORDER BY rank ASC LIMIT ?""",
