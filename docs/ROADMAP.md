@@ -15,7 +15,7 @@
 - [x] Typed memory relationships and contextual retrieval
 - [x] Memory archive, restore and controlled deletion
 - [x] Project export/import with schema versioning
-- [ ] Optional semantic retrieval
+- [x] Optional semantic retrieval (explicit embeddings provider, SQLite vector storage and cosine ranking)
 
 ## 0.3.0 — Research quality
 - [ ] Evidence graph and source-to-claim relationships
