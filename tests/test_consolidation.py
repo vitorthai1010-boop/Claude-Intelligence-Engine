@@ -35,7 +35,7 @@ def test_detects_near_duplicate_candidates_for_review(tmp_path):
     candidate = result["candidates"][0]
     assert {candidate["left_id"], candidate["right_id"]} == {first, second}
     assert candidate["status"] == "pending"
-    assert "do not prove" in result["note"]
+    assert "does not prove" in result["note"]
 
 
 def test_detection_is_idempotent_and_review_is_persisted(tmp_path):
