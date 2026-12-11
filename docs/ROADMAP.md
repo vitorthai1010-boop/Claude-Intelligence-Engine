@@ -11,7 +11,7 @@
 - [x] Unit and path-boundary tests
 
 ## 0.2.0 — Retrieval and memory
-- [ ] FTS5 indexing and ranking
+- [x] FTS5 indexing and ranking
 - [ ] Memory archive, deletion and lifecycle tools
 - [ ] Project export/import with schema versioning
 - [ ] Optional semantic retrieval
