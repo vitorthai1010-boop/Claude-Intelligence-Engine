@@ -5,6 +5,7 @@ from mcp.server import MCPServer
 from cie.config import Settings
 from cie.core import plan_task,search_knowledge,review_evidence,audit_sources,evaluate_output,inspect_python_file
 from cie.evaluation import evaluate_response
+from cie.dependencies import analyze_dependency_map
 from cie.storage import Store
 from cie.semantic import EmbeddingClient, SemanticMemory
 from cie.consolidation import MemoryConsolidator
@@ -27,6 +28,13 @@ def cie_evaluate_response(output:str,rubric_json:str)->dict:
     """Evaluate a response against explicit criteria. JSON: {criteria:[{id,description,required_terms,forbidden_terms,weight,min_coverage}]}. Keyword coverage is not factual verification."""
     rubric=json.loads(rubric_json)
     return evaluate_response(output,rubric)
+
+@mcp.tool()
+def cie_analyze_dependency_map(nodes_json:str,dependencies_json:str)->dict:
+    """Analyze an explicit dependency graph; each {from,to} edge means from requires to."""
+    nodes=json.loads(nodes_json)
+    dependencies=json.loads(dependencies_json)
+    return analyze_dependency_map(nodes,dependencies)
 
 @mcp.tool()
 def cie_create_project(project_id:str,name:str,description:str="")->dict:

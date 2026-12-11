@@ -10,7 +10,7 @@ A modular capability layer that gives Claude structured tools, persistent projec
 3. **Advanced Planning:** break goals into steps with explicit completion conditions.
 4. **Research & Evidence:** store source metadata and compare claims with supplied evidence.
 5. **Quality & Verification:** screen deliverables and score them against explicit, weighted rubrics.
-6. **Code Intelligence:** read-only Python AST inspection.
+6. **Code Intelligence:** read-only Python AST inspection and explicit project dependency graph analysis.
 7. **Workflow Orchestration:** compose tools into model-led workflows.
 8. **Memory Governance:** review conflicts and duplicates without silently changing stored facts.
 9. **Evidence Provenance:** connect claims to sources and track human-recorded freshness.
@@ -38,7 +38,7 @@ Claude decides when to call tools and interprets their results. CIE does not run
 - Reviewable conflict and duplicate candidates; claim-to-source evidence graphs; source provenance and human-recorded freshness.
 - Immutable research reports with SHA-256 integrity checks and Markdown rendering.
 - Deterministic response evaluation with weighted criteria, required/forbidden terms, per-criterion coverage and repeatable scores.
-- Planning, local knowledge search, evidence review, output screening and read-only Python inspection.
+- Planning, local knowledge search, evidence review, output screening, read-only Python inspection and explicit dependency graph analysis with cycle and downstream-impact reporting.
 
 **Evaluation limitation:** rubric scores measure literal keyword coverage, not semantic understanding, factual correctness, safety or overall answer quality. A passing result is not proof. Use explicit task-specific criteria and human review for important outputs.
 
