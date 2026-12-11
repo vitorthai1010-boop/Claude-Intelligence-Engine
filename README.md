@@ -13,7 +13,7 @@ A modular capability layer that gives Claude structured tools, persistent projec
 6. **Code Intelligence:** read-only Python AST inspection.
 7. **Workflow Orchestration:** compose the above tools into model-led workflows.
 8. **Memory Conflict Review:** surface possible inconsistencies for explicit review without silently changing stored facts.
-9. **Evidence Graph:** connect claims to sources with typed provenance links and human assessments.
+9. **Evidence Graph:** connect claims to sources with typed provenance links and human assessments.\n10. **Source Freshness:** version source metadata and track human-recorded review dates with configurable freshness reminders.
 
 ## Architecture
 ```text
