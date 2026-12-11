@@ -113,6 +113,59 @@ class EvidenceGraph:
             )
             return {"link_id": link_id, "assessment": assessment, "reviewed": True}
 
+    def export_links(self, project_id):
+        with self.connect() as db:
+            if db.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
+                raise ValueError("Unknown project")
+            return [dict(row) for row in db.execute(
+                """SELECT claim_id,source_id,relation,evidence_type,assessment,note,
+                          created_at,reviewed_at
+                   FROM claim_source_links WHERE project_id=? ORDER BY id""",
+                (project_id,),
+            )]
+
+    def import_links(self, project_id, links, id_maps):
+        if not isinstance(links, list):
+            raise ValueError("Evidence links must be an array")
+        source_map = id_maps.get("source", {})
+        claim_map = id_maps.get("claim", {})
+        imported = 0
+        with self.connect() as db:
+            if db.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
+                raise ValueError("Unknown project")
+            for item in links:
+                old_claim, old_source = item.get("claim_id"), item.get("source_id")
+                if old_claim not in claim_map or old_source not in source_map:
+                    raise ValueError("Evidence link references a missing backup record")
+                relation = item.get("relation")
+                evidence_type = item.get("evidence_type", "other")
+                assessment = item.get("assessment", "unreviewed")
+                if relation not in self.RELATIONS or evidence_type not in self.EVIDENCE_TYPES:
+                    raise ValueError("Backup contains invalid evidence metadata")
+                if assessment not in self.ASSESSMENTS:
+                    raise ValueError("Backup contains invalid evidence assessment")
+                db.execute(
+                    """INSERT INTO claim_source_links
+                       (project_id,claim_id,source_id,relation,evidence_type,assessment,
+                        note,created_at,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?)""",
+                    (project_id, claim_map[old_claim], source_map[old_source], relation,
+                     evidence_type, assessment, item.get("note", ""),
+                     item.get("created_at") or _stamp(), item.get("reviewed_at")),
+                )
+                imported += 1
+        return imported
+
+    def delete_record_links(self, project_id, record_type, record_id):
+        if record_type not in {"claim", "source"}:
+            return 0
+        column = "claim_id" if record_type == "claim" else "source_id"
+        with self.connect() as db:
+            cur = db.execute(
+                f"DELETE FROM claim_source_links WHERE project_id=? AND {column}=?",
+                (project_id, record_id),
+            )
+            return cur.rowcount
+
     def get_claim_evidence(self, project_id, claim_id):
         with self.connect() as db:
             if db.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
