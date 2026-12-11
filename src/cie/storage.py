@@ -121,6 +121,21 @@ class Store:
             );
             CREATE INDEX IF NOT EXISTS idx_memory_conflicts_project_status
                 ON memory_conflicts(project_id,status,created_at);
+            CREATE TABLE IF NOT EXISTS memory_consolidation_candidates(
+                id INTEGER PRIMARY KEY, project_id TEXT NOT NULL,
+                left_type TEXT NOT NULL, left_id INTEGER NOT NULL,
+                right_type TEXT NOT NULL, right_id INTEGER NOT NULL,
+                kind TEXT NOT NULL, similarity REAL NOT NULL,
+                shared_terms TEXT NOT NULL, rationale TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending', review_note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL, reviewed_at TEXT,
+                UNIQUE(project_id,left_type,left_id,right_type,right_id),
+                CHECK(kind IN ('near_duplicate','possible_revision')),
+                CHECK(status IN ('pending','confirmed_duplicate','dismissed','resolved')),
+                FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_memory_consolidation_project_status
+                ON memory_consolidation_candidates(project_id,status,created_at);
             """)
             db.execute("""
                 CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
@@ -557,6 +572,119 @@ class Store:
             })
             return {"conflict_id": conflict_id, "status": status, "reviewed": True}
 
+
+    def detect_memory_consolidation_candidates(self, pid, min_similarity=0.72, max_pairs=100):
+        """Find possible duplicate or revised memories; never merges or deletes records."""
+        try:
+            threshold = float(min_similarity)
+            pair_limit = max(1, min(int(max_pairs), 500))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid detection limits") from exc
+        if not 0.0 <= threshold <= 1.0:
+            raise ValueError("min_similarity must be between 0 and 1")
+        stopwords = {
+            "the", "and", "for", "with", "that", "this", "from", "have", "has",
+            "are", "was", "were", "will", "would", "should", "can", "could",
+            "uma", "umas", "uns", "dos", "das", "com", "para", "por", "que",
+            "este", "esta", "isso", "essa", "esse", "sao", "ser", "foi", "tem",
+        }
+        def tokens(value):
+            return {word for word in re.findall(r"[^\W_]+", value.lower(), flags=re.UNICODE)
+                    if len(word) > 1 and word not in stopwords}
+        with self.connect() as db:
+            self.require(db, pid)
+            docs = db.execute(
+                """SELECT d.doc_id,d.record_type,d.record_id,d.title,d.body
+                   FROM memory_documents d WHERE d.project_id=?
+                     AND NOT EXISTS (SELECT 1 FROM archived_memory_records a
+                       WHERE a.project_id=d.project_id AND a.record_type=d.record_type
+                         AND a.record_id=d.record_id)
+                     AND NOT EXISTS (SELECT 1 FROM memory_relations r
+                       WHERE r.project_id=d.project_id AND r.to_type=d.record_type
+                         AND r.to_id=d.record_id AND r.relation='supersedes')
+                   ORDER BY d.doc_id DESC LIMIT 500""", (pid,)
+            ).fetchall()
+            prepared=[]
+            for doc in docs:
+                words=tokens(f"{doc['title']} {doc['body']}")
+                if words: prepared.append((doc,words))
+            candidates=[]; new_count=0
+            for index,(left,left_words) in enumerate(prepared):
+                for right,right_words in prepared[index+1:]:
+                    shared=left_words & right_words
+                    if len(shared)<3: continue
+                    similarity=len(shared)/len(left_words | right_words)
+                    if similarity<threshold: continue
+                    linked=db.execute(
+                        """SELECT 1 FROM memory_relations WHERE project_id=? AND (
+                           (from_type=? AND from_id=? AND to_type=? AND to_id=?) OR
+                           (from_type=? AND from_id=? AND to_type=? AND to_id=?)) LIMIT 1""",
+                        (pid,left["record_type"],left["record_id"],right["record_type"],right["record_id"],
+                         right["record_type"],right["record_id"],left["record_type"],left["record_id"])
+                    ).fetchone()
+                    if linked: continue
+                    first,second=sorted(((left["record_type"],left["record_id"]),
+                                         (right["record_type"],right["record_id"])))
+                    kind="near_duplicate" if similarity>=0.90 else "possible_revision"
+                    rationale=("High lexical overlap suggests these records may be duplicates."
+                               if kind=="near_duplicate" else
+                               "Substantial lexical overlap suggests one record may revise or extend the other.")
+                    cur=db.execute(
+                        """INSERT OR IGNORE INTO memory_consolidation_candidates
+                           (project_id,left_type,left_id,right_type,right_id,kind,similarity,
+                            shared_terms,rationale,status,created_at)
+                           VALUES(?,?,?,?,?,?,?,?,?,'pending',?)""",
+                        (pid,first[0],first[1],second[0],second[1],kind,similarity,
+                         json.dumps(sorted(shared)[:30]),rationale,stamp()))
+                    new_count+=cur.rowcount
+                    row=db.execute(
+                        """SELECT * FROM memory_consolidation_candidates WHERE project_id=?
+                           AND left_type=? AND left_id=? AND right_type=? AND right_id=?""",
+                        (pid,first[0],first[1],second[0],second[1])).fetchone()
+                    candidates.append(dict(row))
+            if new_count:
+                self.audit(db,"memory.consolidation.detect",pid,
+                           {"candidate_count":len(candidates),"new_candidates":new_count})
+            candidates.sort(key=lambda item:item["similarity"],reverse=True)
+            return {"project_id":pid,"candidates_found":len(candidates),"new_candidates":new_count,
+                    "candidates":candidates[:pair_limit],
+                    "note":"Similarity is a review signal, not proof of duplication or obsolescence. No source records are merged, rewritten, archived or deleted."}
+
+    def list_memory_consolidation_candidates(self, pid, status=""):
+        """List possible duplicate/revision candidates for one project."""
+        if status not in {"","pending","confirmed_duplicate","dismissed","resolved"}:
+            raise ValueError("Invalid consolidation candidate status")
+        with self.connect() as db:
+            self.require(db,pid)
+            query="""SELECT c.*,l.title AS left_title,l.body AS left_excerpt,
+                            r.title AS right_title,r.body AS right_excerpt
+                     FROM memory_consolidation_candidates c
+                     LEFT JOIN memory_documents l ON l.project_id=c.project_id
+                       AND l.record_type=c.left_type AND l.record_id=c.left_id
+                     LEFT JOIN memory_documents r ON r.project_id=c.project_id
+                       AND r.record_type=c.right_type AND r.record_id=c.right_id
+                     WHERE c.project_id=?"""
+            params=[pid]
+            if status: query+=" AND c.status=?"; params.append(status)
+            query+=" ORDER BY CASE c.status WHEN 'pending' THEN 0 ELSE 1 END,c.created_at DESC"
+            return [dict(row) for row in db.execute(query,params)]
+
+    def review_memory_consolidation_candidate(self, pid, candidate_id, status, review_note=""):
+        """Record a human decision without changing either source memory."""
+        if status not in {"confirmed_duplicate","dismissed","resolved"}:
+            raise ValueError("Status must be confirmed_duplicate, dismissed or resolved")
+        if not isinstance(review_note,str): raise ValueError("review_note must be text")
+        with self.connect() as db:
+            self.require(db,pid)
+            cur=db.execute(
+                """UPDATE memory_consolidation_candidates SET status=?,review_note=?,reviewed_at=?
+                   WHERE id=? AND project_id=?""",
+                (status,review_note,stamp(),candidate_id,pid))
+            if not cur.rowcount: raise ValueError("Consolidation candidate not found in project")
+            self.audit(db,"memory.consolidation.review",pid,
+                       {"candidate_id":candidate_id,"status":status})
+            return {"candidate_id":candidate_id,"status":status,"reviewed":True}
+
     def export_project(self, pid):
         """Return a versioned JSON backup of one complete project."""
         tables = ("notes", "decisions", "tasks", "sources", "claims")
@@ -571,6 +699,7 @@ class Store:
                 "records": {},
                 "relations": [],
                 "archived_records": [],
+                "consolidation_candidates": [],
             }
             for table in tables:
                 payload["records"][table] = [
@@ -590,6 +719,12 @@ class Store:
                        FROM archived_memory_records WHERE project_id=?
                        ORDER BY record_type,record_id""", (pid,)
                 )
+            ]
+            payload["consolidation_candidates"] = [
+                dict(row) for row in db.execute(
+                    """SELECT left_type,left_id,right_type,right_id,kind,similarity,shared_terms,
+                              rationale,status,review_note,created_at,reviewed_at
+                       FROM memory_consolidation_candidates WHERE project_id=? ORDER BY id""",(pid,))
             ]
             return json.dumps(payload, ensure_ascii=False, indent=2)
 
@@ -626,10 +761,13 @@ class Store:
                 raise ValueError(f"Backup records.{table} contains an invalid row")
         relations = payload.get("relations", [])
         archived = payload.get("archived_records", [])
+        consolidation_candidates = payload.get("consolidation_candidates", [])
         if not isinstance(relations, list) or not all(isinstance(x, dict) for x in relations):
             raise ValueError("Backup relations must be an array")
         if not isinstance(archived, list) or not all(isinstance(x, dict) for x in archived):
             raise ValueError("Backup archived_records must be an array")
+        if not isinstance(consolidation_candidates,list) or not all(isinstance(x,dict) for x in consolidation_candidates):
+            raise ValueError("Backup consolidation_candidates must be an array")
 
         id_maps = {kind: {} for kind in ("note", "decision", "task", "source", "claim")}
         with self.connect() as db:
@@ -698,6 +836,23 @@ class Store:
                        (project_id,record_type,record_id,archived_at) VALUES(?,?,?,?)""",
                     (pid, kind, id_maps[kind][old_id], item.get("archived_at") or stamp()),
                 )
+            for candidate in consolidation_candidates:
+                lt,rt=candidate.get("left_type"),candidate.get("right_type")
+                li,ri=candidate.get("left_id"),candidate.get("right_id")
+                kind,status=candidate.get("kind"),candidate.get("status")
+                if (lt not in allowed or rt not in allowed or li not in id_maps[lt] or
+                    ri not in id_maps[rt] or kind not in {"near_duplicate","possible_revision"} or
+                    status not in {"pending","confirmed_duplicate","dismissed","resolved"}):
+                    raise ValueError("Backup contains an invalid consolidation candidate")
+                db.execute(
+                    """INSERT INTO memory_consolidation_candidates
+                       (project_id,left_type,left_id,right_type,right_id,kind,similarity,
+                        shared_terms,rationale,status,review_note,created_at,reviewed_at)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (pid,lt,id_maps[lt][li],rt,id_maps[rt][ri],kind,
+                     float(candidate.get("similarity",0)),candidate.get("shared_terms","[]"),
+                     candidate.get("rationale",""),status,candidate.get("review_note",""),
+                     candidate.get("created_at") or stamp(),candidate.get("reviewed_at")))
             self.audit(db, "project.import", pid, {
                 "source_project_id": project.get("id"),
                 "record_counts": {table: len(records[table]) for table in tables},
