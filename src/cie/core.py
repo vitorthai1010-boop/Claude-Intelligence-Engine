@@ -6,7 +6,7 @@ from pathlib import Path
 STOP = set("a an the and or but if then of to in on for with by from is are was were be been this that these those de da do das dos e ou mas se em no na nos nas para com por um uma é são foi ser como".split())
 
 def terms(text):
-    return {w.lower() for w in re.findall(r"\\w+", text) if len(w) > 2 and w.lower() not in STOP}
+    return {w.lower() for w in re.findall(r"\w+", text) if len(w) > 2 and w.lower() not in STOP}
 
 def plan_task(goal, constraints=None):
     if not goal.strip():
