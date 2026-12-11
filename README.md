@@ -31,11 +31,11 @@ Claude decides when to call tools and interprets their results. CIE does not run
 
 ## Current implementation — 0.1.0
 - SQLite persistence for projects, notes, decisions, tasks, sources, claims and audit events.
-- MCP tools for project context, note/decision/task management, ranked FTS5 project-memory search, typed decision/task relationships and contextual memory retrieval, planning, local knowledge search, source registration, evidence review, output screening and Python inspection.
+- MCP tools for project context, note/decision/task management, ranked FTS5 project-memory search, typed memory relationships, archive/restore/deletion, versioned project export/import, planning, local knowledge search, source registration, evidence review, output screening and Python inspection.
 - Read-only AST inspection.
 - Unit tests for core behavior and path boundaries.
 
-**Heuristic limitations:** keyword overlap is not fact-checking; metadata completeness does not authenticate a source; keyword coverage does not prove output quality. Retrieval is lexical, not semantic. See [Architecture](docs/ARCHITECTURE.md).
+**Heuristic limitations:** keyword overlap is not fact-checking; metadata completeness does not authenticate a source; keyword coverage does not prove output quality. Retrieval is lexical, not semantic. Project backups are versioned JSON and are not encrypted. See [Architecture](docs/ARCHITECTURE.md).
 
 ## Install
 Requires Python 3.11+ and the official MCP Python SDK v2.
