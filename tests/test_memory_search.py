@@ -15,7 +15,7 @@ def test_search_finds_project_notes_and_ranks_relevant_records(tmp_path: Path):
     )
     store.insert(
         "decisions", "alpha", ("decision", "rationale", "created_at"),
-        ("Use server authority", "Protect multiplayer state from clients", "2026-12-11T00:00:00+00:00"),
+        ("Use server authority", "Protect multiplayer networking state from clients", "2026-12-11T00:00:00+00:00"),
         "decision.create",
     )
     store.insert(
