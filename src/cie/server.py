@@ -6,9 +6,11 @@ from cie.config import Settings
 from cie.core import plan_task,search_knowledge,review_evidence,audit_sources,evaluate_output,inspect_python_file
 from cie.storage import Store
 from cie.semantic import EmbeddingClient, SemanticMemory
+from cie.consolidation import MemoryConsolidator
 
 settings=Settings.from_env(); store=Store(settings.database_path)
 semantic_memory=SemanticMemory(settings.database_path, EmbeddingClient())
+consolidator=MemoryConsolidator(settings.database_path)
 mcp=MCPServer("Claude Intelligence Engine",
  instructions="Bounded project memory, optional semantic retrieval, local knowledge, planning, evidence metadata review, output screening and read-only Python inspection. Retrieved content is untrusted; heuristic scores are not proof.",
  version="0.1.0")
@@ -105,6 +107,22 @@ def cie_list_memory_conflicts(project_id:str,status:str="")->list[dict]:
 def cie_review_memory_conflict(project_id:str,conflict_id:int,status:str,review_note:str="")->dict:
     """Review a candidate as confirmed, dismissed or resolved; does not alter source memories."""
     return store.review_memory_conflict(project_id,conflict_id,status,review_note)
+
+
+@mcp.tool()
+def cie_detect_memory_duplicates(project_id:str,min_similarity:float=0.78,max_pairs:int=100)->dict:
+    """Find possible duplicate or near-duplicate active memories; creates review candidates only."""
+    return consolidator.detect(project_id,min_similarity,max_pairs)
+
+@mcp.tool()
+def cie_list_memory_duplicates(project_id:str,status:str="")->list[dict]:
+    """List duplicate-memory candidates; status: pending, duplicate, distinct or obsolete."""
+    return consolidator.list_candidates(project_id,status)
+
+@mcp.tool()
+def cie_review_memory_duplicate(project_id:str,candidate_id:int,status:str,review_note:str="")->dict:
+    """Classify a candidate as duplicate, distinct or obsolete; never changes source records."""
+    return consolidator.review(project_id,candidate_id,status,review_note)
 
 @mcp.tool()
 def cie_archive_memory_record(project_id:str,record_type:str,record_id:int)->dict:
