@@ -33,7 +33,7 @@ Claude decides when to call tools and interprets their results. CIE does not run
 - SQLite persistence for projects, notes, decisions, tasks, sources, claims and audit events.
 - Ranked FTS5 project-memory search and optional embedding-based semantic retrieval.
 - Semantic vectors are indexed explicitly, stored locally in SQLite, and scoped to each project.
-- Typed memory relationships, archive/restore/deletion, versioned project export/import, reviewable memory-conflict and duplicate-memory candidates, planning, local knowledge search, source registration, evidence review, output screening and Python inspection.
+- Typed memory relationships, archive/restore/deletion, versioned project export/import, reviewable memory-conflict and duplicate-memory candidates, claim-to-source evidence graphs with backup support, planning, local knowledge search, source registration, evidence review, output screening and Python inspection.
 - Read-only AST inspection.
 
 **Retrieval behavior:** FTS5 works without an embedding provider. Semantic retrieval is opt-in and requires an OpenAI-compatible embeddings endpoint configured by the operator. CIE sends memory text to that endpoint only when semantic indexing/search is invoked. No embedding provider or model is bundled, and no network request is made when the endpoint is unset. Semantic similarity is a retrieval signal, not proof of relevance or truth. Archived and superseded records are omitted from semantic results.
