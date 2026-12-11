@@ -10,7 +10,7 @@ A modular capability layer that gives Claude structured tools, persistent projec
 3. **Advanced Planning:** break goals into steps with explicit completion conditions.
 4. **Research & Evidence:** store source metadata and compare claims with supplied evidence.
 5. **Quality & Verification:** screen deliverables and score them against explicit, weighted rubrics.
-6. **Code Intelligence:** read-only Python AST inspection.
+6. **Code Intelligence:** read-only Python AST inspection and explicit project dependency graph analysis.
 7. **Workflow Orchestration:** compose tools into model-led workflows.
 8. **Memory Governance:** review conflicts and duplicates without silently changing stored facts.
 9. **Evidence Provenance:** connect claims to sources and track human-recorded freshness.
