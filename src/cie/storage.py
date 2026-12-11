@@ -70,6 +70,26 @@ class Store:
             );
             CREATE INDEX IF NOT EXISTS idx_memory_documents_project
                 ON memory_documents(project_id);
+            CREATE TABLE IF NOT EXISTS memory_relations(
+                id INTEGER PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                from_type TEXT NOT NULL,
+                from_id INTEGER NOT NULL,
+                relation TEXT NOT NULL,
+                to_type TEXT NOT NULL,
+                to_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(project_id,from_type,from_id,relation,to_type,to_id),
+                CHECK(from_type IN ('note','decision','task','source','claim')),
+                CHECK(to_type IN ('note','decision','task','source','claim')),
+                CHECK(relation IN ('relates_to','supersedes','blocks','implements')),
+                CHECK(NOT (from_type=to_type AND from_id=to_id)),
+                FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_memory_relations_from
+                ON memory_relations(project_id,from_type,from_id);
+            CREATE INDEX IF NOT EXISTS idx_memory_relations_to
+                ON memory_relations(project_id,to_type,to_id);
             """)
             db.execute("""
                 CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
@@ -204,6 +224,82 @@ class Store:
                 self.audit(db, "task.update", None, {"task_id": tid, "status": status})
             return cur.rowcount > 0
 
+    def link_memory(self, pid, from_type, from_id, relation, to_type, to_id):
+        """Create a project-scoped typed link between existing memory records."""
+        allowed = {"note", "decision", "task", "source", "claim"}
+        relations = {"relates_to", "supersedes", "blocks", "implements"}
+        if from_type not in allowed or to_type not in allowed:
+            raise ValueError("Unsupported memory record type")
+        if relation not in relations:
+            raise ValueError("Unsupported memory relation")
+        if from_type == to_type and int(from_id) == int(to_id):
+            raise ValueError("A memory record cannot link to itself")
+        with self.connect() as db:
+            self.require(db, pid)
+            for record_type, record_id in ((from_type, from_id), (to_type, to_id)):
+                table = record_type + "s"
+                row = db.execute(
+                    f"SELECT project_id FROM {table} WHERE id=?", (record_id,)
+                ).fetchone()
+                if row is None or row["project_id"] != pid:
+                    raise ValueError("Memory record not found in project")
+            cur = db.execute(
+                """INSERT OR IGNORE INTO memory_relations
+                   (project_id,from_type,from_id,relation,to_type,to_id,created_at)
+                   VALUES(?,?,?,?,?,?,?)""",
+                (pid, from_type, from_id, relation, to_type, to_id, stamp()),
+            )
+            self.audit(db, "memory.link", pid, {
+                "from_type": from_type, "from_id": from_id,
+                "relation": relation, "to_type": to_type, "to_id": to_id,
+            })
+            return {"created": cur.rowcount > 0}
+
+    def get_memory_context(self, pid, record_type, record_id):
+        """Return one record with typed links; superseded records remain visible as history."""
+        allowed = {"note", "decision", "task", "source", "claim"}
+        if record_type not in allowed:
+            raise ValueError("Unsupported memory record type")
+        table = record_type + "s"
+        with self.connect() as db:
+            self.require(db, pid)
+            row = db.execute(
+                f"SELECT * FROM {table} WHERE id=? AND project_id=?",
+                (record_id, pid),
+            ).fetchone()
+            if row is None:
+                raise ValueError("Memory record not found in project")
+            links = db.execute(
+                """SELECT from_type,from_id,relation,to_type,to_id,created_at
+                   FROM memory_relations
+                   WHERE project_id=? AND
+                   ((from_type=? AND from_id=?) OR (to_type=? AND to_id=?))
+                   ORDER BY id""",
+                (pid, record_type, record_id, record_type, record_id),
+            ).fetchall()
+            related = []
+            for link in links:
+                other_type = link["to_type"] if (
+                    link["from_type"] == record_type and link["from_id"] == record_id
+                ) else link["from_type"]
+                other_id = link["to_id"] if (
+                    link["from_type"] == record_type and link["from_id"] == record_id
+                ) else link["from_id"]
+                doc = db.execute(
+                    """SELECT record_type,record_id,title,body FROM memory_documents
+                       WHERE project_id=? AND record_type=? AND record_id=?""",
+                    (pid, other_type, other_id),
+                ).fetchone()
+                related.append({
+                    "relation": dict(link),
+                    "record": dict(doc) if doc else None,
+                })
+            return {
+                "record": dict(row),
+                "relations": related,
+                "note": "Relations are user-recorded links, not automatically verified facts. Superseded records are retained as history.",
+            }
+
     def search_memory(self, pid, query, limit=5):
         """Rank project records with FTS5; results are untrusted context, not verified facts."""
         if not isinstance(query, str) or not query.strip():
@@ -223,6 +319,12 @@ class Store:
                    FROM memory_fts
                    JOIN memory_documents d ON d.doc_id=memory_fts.rowid
                    WHERE memory_fts MATCH ? AND d.project_id=?
+                     AND NOT EXISTS (
+                         SELECT 1 FROM memory_relations r
+                         WHERE r.project_id=d.project_id
+                           AND r.from_type=d.record_type AND r.from_id=d.record_id
+                           AND r.relation='supersedes'
+                     )
                    ORDER BY rank ASC LIMIT ?""",
                 (expression, pid, safe_limit),
             ).fetchall()
