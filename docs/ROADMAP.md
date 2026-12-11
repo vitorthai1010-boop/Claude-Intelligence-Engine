@@ -18,7 +18,7 @@
 - [x] Optional semantic retrieval (explicit embeddings provider, SQLite vector storage and cosine ranking)
 
 ## 0.3.0 — Research quality
-- [ ] Evidence graph and source-to-claim relationships
+- [x] Evidence graph and project-scoped source-to-claim relationships (typed links, human review, backup/import support)
 - [x] Reviewable contradiction candidate detection (lexical overlap + polarity cues; no automatic fact claims)
 - [x] Reviewable duplicate/near-duplicate memory candidates (token similarity; no automatic merges or deletion)
 - [ ] Provenance and freshness metadata
