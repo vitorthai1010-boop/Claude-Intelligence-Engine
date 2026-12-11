@@ -22,7 +22,7 @@
 - [x] Reviewable contradiction candidate detection (lexical overlap + polarity cues; no automatic fact claims)
 - [x] Reviewable duplicate/near-duplicate memory candidates (token similarity; no automatic merges or deletion)
 - [x] Provenance and freshness metadata (source version history, human check timestamps, configurable freshness reminders)
-- [ ] Reproducible research reports
+- [x] Reproducible research reports (immutable claim/source snapshots, SHA-256 integrity checks, Markdown rendering and backup/import support)
 
 ## 0.4.0 — Engineering intelligence
 - [ ] Project-level dependency maps
