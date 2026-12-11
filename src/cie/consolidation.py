@@ -1,4 +1,5 @@
 """Reviewable duplicate and near-duplicate memory candidate detection."""
+import json
 import re
 import sqlite3
 import unicodedata
@@ -59,7 +60,7 @@ class MemoryConsolidator:
         normalized = unicodedata.normalize("NFKD", value.lower())
         normalized = "".join(char for char in normalized if not unicodedata.combining(char))
         return {
-            token for token in re.findall(r"[^\\W_]+", normalized, flags=re.UNICODE)
+            token for token in re.findall(r"[^\W_]+", normalized, flags=re.UNICODE)
             if len(token) > 1 and token not in cls.STOPWORDS
         }
 
@@ -120,7 +121,7 @@ class MemoryConsolidator:
                          shared_terms,status,created_at)
                         VALUES(?,?,?,?,?,?,?,'pending',?)
                     """, (project_id, first[0], first[1], second[0], second[1],
-                          score, __import__("json").dumps(sorted(shared)[:30]), _stamp()))
+                          score, json.dumps(sorted(shared)[:30]), _stamp()))
                     new_candidates += cur.rowcount
                     row = db.execute("""
                         SELECT c.*,l.title AS left_title,l.body AS left_excerpt,
