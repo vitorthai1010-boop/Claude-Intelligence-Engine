@@ -143,6 +143,8 @@ def cie_delete_memory_record(project_id:str,record_type:str,record_id:int)->dict
     """Permanently delete one record and its relations; use only after explicit confirmation."""
     result=store.delete_memory_record(project_id,record_type,record_id)
     evidence_graph.delete_record_links(project_id,record_type,record_id)
+    if record_type == "source":
+        source_provenance.delete_history(project_id,record_id)
     return result
 
 @mcp.tool()
