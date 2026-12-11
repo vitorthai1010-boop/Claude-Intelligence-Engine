@@ -8,7 +8,7 @@
 - Memory lifecycle: `cie_archive_memory_record`, `cie_restore_memory_record`, `cie_delete_memory_record`
 - Project backup: `cie_export_project`, `cie_import_project`
 - Planning and knowledge: `cie_plan_task`, `cie_search_knowledge`
-- Research: `cie_add_source`, `cie_record_claim`, `cie_review_evidence`, `cie_audit_sources`
+- Research: `cie_add_source`, `cie_record_claim`, `cie_link_claim_source`, `cie_get_claim_evidence`, `cie_get_evidence_graph`, `cie_review_claim_source`, `cie_review_evidence`, `cie_audit_sources`
 - Quality and code: `cie_evaluate_output`, `cie_inspect_codebase`
 
 ## Semantic retrieval
@@ -41,3 +41,4 @@ Run `cie_detect_memory_conflicts(project_id)` to find possible contradictions am
 Run `cie_detect_memory_duplicates(project_id)` to compare active, non-archived and non-superseded records using token Jaccard similarity. The default threshold is 0.78; up to 500 recent documents are considered and up to 500 candidate pairs can be returned. This is lexical near-duplicate detection, not semantic equivalence or truth verification.
 
 Use `cie_list_memory_duplicates` to inspect candidates and `cie_review_memory_duplicate` to classify each as `duplicate`, `distinct` or `obsolete`, optionally recording a note. Review only records the human decision. It never merges, edits, archives, supersedes or deletes source records. Apply any follow-up manually with the existing relationship and archive tools after checking the original context.
+\n\n## Evidence graph\n\nUse `cie_add_source` and `cie_record_claim` to capture source and claim records. `cie_record_claim` can attach existing same-project source IDs as legacy `mentions` links. Use `cie_link_claim_source` to create explicit edges: `supports`, `contradicts`, `contextualizes` or `mentions`, with evidence type `primary`, `secondary`, `dataset`, `documentation` or `other`.\n\nRetrieve one claim's provenance with `cie_get_claim_evidence`, or the bounded project graph with `cie_get_evidence_graph`. Review each edge as `relevant`, `insufficient` or `not_relevant` using `cie_review_claim_source`. Assessments and links are audited. They record provenance and human judgment; they do not authenticate sources or prove claims. Project backups include evidence links and imports remap their record IDs.\n
