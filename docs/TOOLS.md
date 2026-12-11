@@ -9,7 +9,7 @@
 - Project backup: `cie_export_project`, `cie_import_project`
 - Planning and knowledge: `cie_plan_task`, `cie_search_knowledge`
 - Research: `cie_add_source`, `cie_record_claim`, `cie_link_claim_source`, `cie_get_claim_evidence`, `cie_get_evidence_graph`, `cie_review_claim_source`, `cie_review_evidence`, `cie_audit_sources`, `cie_create_research_report`, `cie_get_research_report`, `cie_list_research_reports`
-- Quality and code: `cie_evaluate_output`, `cie_evaluate_response`, `cie_inspect_codebase`
+- Quality and code: `cie_evaluate_output`, `cie_evaluate_response`, `cie_inspect_codebase`, `cie_analyze_dependency_map`
 
 ## Deterministic response evaluation
 
