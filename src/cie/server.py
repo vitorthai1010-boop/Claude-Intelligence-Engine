@@ -92,6 +92,21 @@ def cie_get_memory_context(project_id:str,record_type:str,record_id:int)->dict:
     return store.get_memory_context(project_id,record_type,record_id)
 
 @mcp.tool()
+def cie_detect_memory_conflicts(project_id:str,min_similarity:float=0.15,max_pairs:int=100)->dict:
+    """Find possible contradictions using lexical/polarity heuristics; returns candidates for review only."""
+    return store.detect_memory_conflicts(project_id,min_similarity,max_pairs)
+
+@mcp.tool()
+def cie_list_memory_conflicts(project_id:str,status:str="")->list[dict]:
+    """List detected conflict candidates; optional status: pending, confirmed, dismissed or resolved."""
+    return store.list_memory_conflicts(project_id,status)
+
+@mcp.tool()
+def cie_review_memory_conflict(project_id:str,conflict_id:int,status:str,review_note:str="")->dict:
+    """Review a candidate as confirmed, dismissed or resolved; does not alter source memories."""
+    return store.review_memory_conflict(project_id,conflict_id,status,review_note)
+
+@mcp.tool()
 def cie_archive_memory_record(project_id:str,record_type:str,record_id:int)->dict:
     """Archive one memory record; it is retained but excluded from default search."""
     return store.archive_memory_record(project_id,record_type,record_id)

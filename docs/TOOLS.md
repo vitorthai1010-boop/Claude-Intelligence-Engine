@@ -3,6 +3,7 @@
 - Projects: `cie_create_project`, `cie_list_projects`, `cie_get_project_context`
 - Memory capture: `cie_save_note`, `cie_add_decision`, `cie_add_task`, `cie_update_task_status`
 - Memory retrieval and relationships: `cie_search_memory`, `cie_index_memory_embeddings`, `cie_search_memory_semantic`, `cie_link_memory`, `cie_get_memory_context`
+- Conflict review: `cie_detect_memory_conflicts`, `cie_list_memory_conflicts`, `cie_review_memory_conflict`
 - Memory lifecycle: `cie_archive_memory_record`, `cie_restore_memory_record`, `cie_delete_memory_record`
 - Project backup: `cie_export_project`, `cie_import_project`
 - Planning and knowledge: `cie_plan_task`, `cie_search_knowledge`
@@ -27,3 +28,8 @@ Archiving keeps a record and its relationships but excludes it from default memo
 Project export returns versioned JSON (schema version 1), including project records, typed relationships and archive state. Import validates the schema, requires an unused destination project ID, remaps record IDs to avoid collisions, and rebuilds the search index. Import runs transactionally: invalid backups do not leave a partial project.
 
 Array inputs are JSON strings to keep contracts explicit. Tools use the configured local database and read-only directories. They do not execute arbitrary commands or edit inspected source files.
+
+
+## Memory conflict review
+
+Run `cie_detect_memory_conflicts(project_id)` to find possible contradictions among active, non-superseded project memories. The first implementation uses lexical overlap and explicit negation/opposite-state cues; it is a candidate generator, not an NLI model or fact checker. It does not infer truth, rewrite records or create supersession links. Use `cie_list_memory_conflicts` to inspect candidates and `cie_review_memory_conflict` to mark one as `confirmed`, `dismissed` or `resolved`, with a review note. Review decisions are audited and the original memories remain unchanged.
