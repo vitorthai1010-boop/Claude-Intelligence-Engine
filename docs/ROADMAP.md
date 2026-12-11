@@ -21,7 +21,7 @@
 - [x] Evidence graph and project-scoped source-to-claim relationships (typed links, human review, backup/import support)
 - [x] Reviewable contradiction candidate detection (lexical overlap + polarity cues; no automatic fact claims)
 - [x] Reviewable duplicate/near-duplicate memory candidates (token similarity; no automatic merges or deletion)
-- [ ] Provenance and freshness metadata
+- [x] Provenance and freshness metadata (source version history, human check timestamps, configurable freshness reminders)
 - [ ] Reproducible research reports
 
 ## 0.4.0 — Engineering intelligence
