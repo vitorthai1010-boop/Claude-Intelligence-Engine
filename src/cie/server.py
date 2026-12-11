@@ -80,6 +80,31 @@ def cie_get_memory_context(project_id:str,record_type:str,record_id:int)->dict:
     return store.get_memory_context(project_id,record_type,record_id)
 
 @mcp.tool()
+def cie_archive_memory_record(project_id:str,record_type:str,record_id:int)->dict:
+    """Archive one memory record; it is retained but excluded from default search."""
+    return store.archive_memory_record(project_id,record_type,record_id)
+
+@mcp.tool()
+def cie_restore_memory_record(project_id:str,record_type:str,record_id:int)->dict:
+    """Restore an archived memory record to default search."""
+    return store.restore_memory_record(project_id,record_type,record_id)
+
+@mcp.tool()
+def cie_delete_memory_record(project_id:str,record_type:str,record_id:int)->dict:
+    """Permanently delete one record and its relations; use only after explicit confirmation."""
+    return store.delete_memory_record(project_id,record_type,record_id)
+
+@mcp.tool()
+def cie_export_project(project_id:str)->dict:
+    """Export a complete project as versioned JSON text for backup."""
+    return {"backup_json":store.export_project(project_id)}
+
+@mcp.tool()
+def cie_import_project(backup_json:str,new_project_id:str="")->dict:
+    """Import a versioned JSON backup. The destination project ID must be unused."""
+    return store.import_project(backup_json,new_project_id)
+
+@mcp.tool()
 def cie_add_source(project_id:str,title:str,url:str="",publisher:str="",published_date:str="",evidence_note:str="")->dict:
     """Save source metadata; this does not authenticate the source."""
     rid=store.insert("sources",project_id,("title","url","publisher","published_date","evidence_note","created_at"),
