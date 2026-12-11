@@ -84,7 +84,7 @@ class ResearchReports:
             lines.extend(f"- {item}" for item in snapshot["limitations"])
             lines.append("")
         lines.extend(["## Interpretation boundary", "", snapshot["interpretation_policy"], ""])
-        return "\\n".join(lines)
+        return "\n".join(lines)
 
     def create(self, project_id, specification_json):
         try:
@@ -148,7 +148,7 @@ class ResearchReports:
                             checked_dt = datetime.fromisoformat(checked)
                             if checked_dt.tzinfo is None:
                                 checked_dt = checked_dt.replace(tzinfo=timezone.utc)
-                            age = (datetime.now(timezone.utc) - checked_dt).total_seconds() / 86400
+                            age = (captured_dt - checked_dt).total_seconds() / 86400
                             freshness = "stale" if age > interval else "fresh"
                         except (TypeError, ValueError):
                             freshness = "invalid_check_date"
@@ -160,7 +160,7 @@ class ResearchReports:
                 "format": "cie-research-report",
                 "format_version": 1,
                 "project": dict(project),
-                "captured_at": _now(),
+                "captured_at": captured_at,
                 "title": title,
                 "question": question,
                 "objective": objective,
