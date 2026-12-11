@@ -31,7 +31,7 @@ Claude decides when to call tools and interprets their results. CIE does not run
 
 ## Current implementation — 0.1.0
 - SQLite persistence for projects, notes, decisions, tasks, sources, claims and audit events.
-- MCP tools for project context, note/decision/task management, ranked FTS5 project-memory search, planning, local knowledge search, source registration, evidence review, output screening and Python inspection.
+- MCP tools for project context, note/decision/task management, ranked FTS5 project-memory search, typed decision/task relationships and contextual memory retrieval, planning, local knowledge search, source registration, evidence review, output screening and Python inspection.
 - Read-only AST inspection.
 - Unit tests for core behavior and path boundaries.
 
