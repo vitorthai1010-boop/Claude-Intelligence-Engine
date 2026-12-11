@@ -15,14 +15,13 @@
 - [x] Typed memory relationships and contextual retrieval
 - [x] Memory archive, restore and controlled deletion
 - [x] Project export/import with schema versioning
-- [x] Optional semantic retrieval (explicit embeddings provider, SQLite vector storage and cosine ranking)
+- [x] Optional semantic retrieval
 
 ## 0.3.0 — Research quality
-- [x] Evidence graph and project-scoped source-to-claim relationships (typed links, human review, backup/import support)
-- [x] Reviewable contradiction candidate detection (lexical overlap + polarity cues; no automatic fact claims)
-- [x] Reviewable duplicate/near-duplicate memory candidates (token similarity; no automatic merges or deletion)
-- [x] Provenance and freshness metadata (source version history, human check timestamps, configurable freshness reminders)
-- [x] Reproducible research reports (immutable claim/source snapshots, SHA-256 integrity checks, Markdown rendering and backup/import support)
+- [x] Evidence graph and project-scoped source-to-claim relationships
+- [x] Reviewable contradiction and duplicate candidates
+- [x] Provenance and freshness metadata
+- [x] Reproducible research report snapshots with SHA-256 integrity checks
 
 ## 0.4.0 — Engineering intelligence
 - [ ] Project-level dependency maps
@@ -31,9 +30,10 @@
 - [ ] Structured code review checklists
 
 ## 0.5.0 — Orchestration and evaluation
-- [ ] Resumable workflows
+- [x] Deterministic rubric-based response evaluation with weighted criteria
 - [ ] Benchmark datasets and baseline reports
 - [ ] Controlled comparisons with and without CIE
+- [ ] Resumable workflows
 - [ ] Optional external adapters
 
 ## 1.0.0 — Production readiness
