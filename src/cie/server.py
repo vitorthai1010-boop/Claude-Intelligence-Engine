@@ -70,6 +70,16 @@ def cie_search_memory(project_id:str,query:str,max_results:int=5)->list[dict]:
     return store.search_memory(project_id,query,max_results)
 
 @mcp.tool()
+def cie_link_memory(project_id:str,from_type:str,from_id:int,relation:str,to_type:str,to_id:int)->dict:
+    """Link two records in one project. Relations: relates_to, supersedes, blocks, implements. The from-record supersedes the to-record."""
+    return store.link_memory(project_id,from_type,from_id,relation,to_type,to_id)
+
+@mcp.tool()
+def cie_get_memory_context(project_id:str,record_type:str,record_id:int)->dict:
+    """Retrieve one project record with its explicitly recorded related records and relationship history."""
+    return store.get_memory_context(project_id,record_type,record_id)
+
+@mcp.tool()
 def cie_add_source(project_id:str,title:str,url:str="",publisher:str="",published_date:str="",evidence_note:str="")->dict:
     """Save source metadata; this does not authenticate the source."""
     rid=store.insert("sources",project_id,("title","url","publisher","published_date","evidence_note","created_at"),
