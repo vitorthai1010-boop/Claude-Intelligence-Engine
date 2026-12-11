@@ -202,3 +202,11 @@ class SourceProvenance:
             return {"project_id": project_id, "source_id": source_id,
                     "history": [{**dict(row), "snapshot": json.loads(row["snapshot_json"])}
                                 for row in rows], "returned": len(rows)}
+
+    def delete_history(self, project_id, source_id):
+        with self.connect() as db:
+            cur = db.execute(
+                "DELETE FROM source_history WHERE project_id=? AND source_id=?",
+                (project_id, source_id),
+            )
+            return cur.rowcount
