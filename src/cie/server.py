@@ -65,6 +65,11 @@ def cie_search_knowledge(query:str,max_results:int=5)->list[dict]:
     return search_knowledge(query,settings.knowledge_dir,max_results)
 
 @mcp.tool()
+def cie_search_memory(project_id:str,query:str,max_results:int=5)->list[dict]:
+    """Search project notes, decisions, tasks, sources and claims with ranked FTS5 results."""
+    return store.search_memory(project_id,query,max_results)
+
+@mcp.tool()
 def cie_add_source(project_id:str,title:str,url:str="",publisher:str="",published_date:str="",evidence_note:str="")->dict:
     """Save source metadata; this does not authenticate the source."""
     rid=store.insert("sources",project_id,("title","url","publisher","published_date","evidence_note","created_at"),
