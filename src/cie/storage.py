@@ -101,7 +101,7 @@ class Store:
         queries = {
             "notes": ("Note", "content || ' ' || tags"),
             "decisions": ("Decision", "decision || ' ' || rationale"),
-            "tasks": ("Task', title", "title || ' ' || status"),
+            "tasks": ("Task", "title || ' ' || status"),
             "sources": ("Source", "title || ' ' || COALESCE(publisher,'') || ' ' || COALESCE(evidence_note,'')"),
             "claims": ("Claim", "claim || ' ' || source_ids"),
         }
