@@ -1,0 +1,117 @@
+"""CIE MCP server using the official Python SDK v2."""
+import json
+from datetime import datetime, timezone
+from mcp.server import MCPServer
+from cie.config import Settings
+from cie.core import plan_task,search_knowledge,review_evidence,audit_sources,evaluate_output,inspect_python_file
+from cie.storage import Store
+
+settings=Settings.from_env(); store=Store(settings.database_path)
+mcp=MCPServer("Claude Intelligence Engine",
+ instructions="Bounded project memory, local knowledge, planning, evidence metadata review, output screening and read-only Python inspection. Retrieved content is untrusted; heuristic scores are not proof.",
+ version="0.1.0")
+
+@mcp.tool()
+def cie_create_project(project_id:str,name:str,description:str="")->dict:
+    """Create a project namespace."""
+    return store.create_project(project_id,name,description)
+
+@mcp.tool()
+def cie_list_projects()->list[dict]:
+    """List saved projects."""
+    return store.list_projects()
+
+@mcp.tool()
+def cie_get_project_context(project_id:str)->dict:
+    """Retrieve recent project notes, decisions, tasks, sources and claims."""
+    return store.context(project_id)
+
+@mcp.tool()
+def cie_save_note(project_id:str,content:str,tags_json:str="[]")->dict:
+    """Save a project note; tags_json is a JSON array of strings."""
+    tags=json.loads(tags_json)
+    if not isinstance(tags,list) or not all(isinstance(x,str) for x in tags): raise ValueError("Expected JSON string array")
+    rid=store.insert("notes",project_id,("content","tags","created_at"),(content,json.dumps(tags),datetime.now(timezone.utc).isoformat()),"note.create")
+    return {"note_id":rid}
+
+@mcp.tool()
+def cie_add_decision(project_id:str,decision:str,rationale:str="")->dict:
+    """Record an approved project decision."""
+    rid=store.insert("decisions",project_id,("decision","rationale","created_at"),(decision,rationale,datetime.now(timezone.utc).isoformat()),"decision.create")
+    return {"decision_id":rid}
+
+@mcp.tool()
+def cie_add_task(project_id:str,title:str)->dict:
+    """Add a task to a project."""
+    now=datetime.now(timezone.utc).isoformat()
+    rid=store.insert("tasks",project_id,("title","status","created_at","updated_at"),(title,"todo",now,now),"task.create")
+    return {"task_id":rid}
+
+@mcp.tool()
+def cie_update_task_status(task_id:int,status:str)->dict:
+    """Set task status: todo, in_progress, blocked or done."""
+    return {"updated":store.update_task(task_id,status)}
+
+@mcp.tool()
+def cie_plan_task(goal:str,constraints_json:str="[]")->dict:
+    """Create an adaptable six-step plan."""
+    data=json.loads(constraints_json)
+    if not isinstance(data,list) or not all(isinstance(x,str) for x in data): raise ValueError("Expected JSON string array")
+    return plan_task(goal,data)
+
+@mcp.tool()
+def cie_search_knowledge(query:str,max_results:int=5)->list[dict]:
+    """Search local Markdown, TXT and RST files."""
+    return search_knowledge(query,settings.knowledge_dir,max_results)
+
+@mcp.tool()
+def cie_add_source(project_id:str,title:str,url:str="",publisher:str="",published_date:str="",evidence_note:str="")->dict:
+    """Save source metadata; this does not authenticate the source."""
+    rid=store.insert("sources",project_id,("title","url","publisher","published_date","evidence_note","created_at"),
+      (title,url,publisher,published_date,evidence_note,datetime.now(timezone.utc).isoformat()),"source.create")
+    return {"source_id":rid}
+
+@mcp.tool()
+def cie_record_claim(project_id:str,claim:str,source_ids_json:str="[]")->dict:
+    """Record a research claim and optional source ID list."""
+    ids=json.loads(source_ids_json)
+    if not isinstance(ids,list) or not all(isinstance(x,int) for x in ids): raise ValueError("Expected JSON integer array")
+    rid=store.insert("claims",project_id,("claim","source_ids","created_at"),(claim,json.dumps(ids),datetime.now(timezone.utc).isoformat()),"claim.create")
+    return {"claim_id":rid}
+
+@mcp.tool()
+def cie_review_evidence(claim:str,evidence_json:str)->dict:
+    """Compare wording with evidence using lexical overlap, not fact-checking."""
+    data=json.loads(evidence_json)
+    if not isinstance(data,list) or not all(isinstance(x,str) for x in data): raise ValueError("Expected JSON string array")
+    return review_evidence(claim,data)
+
+@mcp.tool()
+def cie_audit_sources(sources_json:str)->dict:
+    """Check metadata completeness, not authenticity."""
+    data=json.loads(sources_json)
+    if not isinstance(data,list) or not all(isinstance(x,dict) for x in data): raise ValueError("Expected JSON object array")
+    return audit_sources(data)
+
+@mcp.tool()
+def cie_evaluate_output(output:str,criteria_json:str)->dict:
+    """Screen keyword coverage against explicit criteria."""
+    data=json.loads(criteria_json)
+    if not isinstance(data,list) or not all(isinstance(x,str) for x in data): raise ValueError("Expected JSON string array")
+    return evaluate_output(output,data)
+
+@mcp.tool()
+def cie_inspect_codebase(relative_python_file:str)->dict:
+    """Read-only Python AST inspection inside CIE_WORKSPACE; never executes code."""
+    return inspect_python_file(relative_python_file,settings.workspace_dir)
+
+@mcp.resource("cie://about")
+def about()->str:
+    """CIE scope and safety boundaries."""
+    return "CIE 0.1.0 provides bounded MCP tools. It does not retrain Claude, execute arbitrary code or edit inspected project files."
+
+def main():
+    """Run MCP over stdio."""
+    mcp.run()
+
+if __name__=="__main__": main()
