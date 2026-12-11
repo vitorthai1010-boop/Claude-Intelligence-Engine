@@ -46,6 +46,46 @@ class ResearchReports:
             raise ValueError(f"Invalid report {name}")
         return value.strip()
 
+    @staticmethod
+    def render_markdown(snapshot):
+        lines = [
+            f"# {snapshot['title']}", "",
+            f"**Research question:** {snapshot['question']}", "",
+            f"**Project:** {snapshot['project']['name']} ({snapshot['project']['id']})", "",
+            f"**Captured:** {snapshot['captured_at']}", "",
+        ]
+        if snapshot.get("objective"):
+            lines.extend(["## Objective", "", snapshot["objective"], ""])
+        if snapshot.get("methodology"):
+            lines.extend(["## Methodology", "", snapshot["methodology"], ""])
+        lines.extend(["## Claims and evidence", ""])
+        if not snapshot.get("claims"):
+            lines.append("No claim records were attached to this report.")
+        for entry in snapshot.get("claims", []):
+            claim = entry["claim"]
+            lines.extend([f"### Claim {claim['id']}", "", claim["claim"], ""])
+            if not entry.get("evidence"):
+                lines.extend(["No linked source evidence was captured.", ""])
+            for evidence in entry.get("evidence", []):
+                lines.extend([
+                    f"- **Source:** {evidence['source_title']} (ID {evidence['source_id']})",
+                    f"  - Relation: {evidence['relation']}; type: {evidence['evidence_type']}; assessment: {evidence['assessment']}",
+                    f"  - Freshness at capture: {evidence['freshness_status_at_capture']}",
+                ])
+                if evidence.get("url"):
+                    lines.append(f"  - URL: {evidence['url']}")
+                if evidence.get("note"):
+                    lines.append(f"  - Evidence note: {evidence['note']}")
+            lines.append("")
+        if snapshot.get("notes"):
+            lines.extend(["## Research notes", "", snapshot["notes"], ""])
+        if snapshot.get("limitations"):
+            lines.extend(["## Limitations", ""])
+            lines.extend(f"- {item}" for item in snapshot["limitations"])
+            lines.append("")
+        lines.extend(["## Interpretation boundary", "", snapshot["interpretation_policy"], ""])
+        return "\\n".join(lines)
+
     def create(self, project_id, specification_json):
         try:
             spec = json.loads(specification_json)
@@ -150,7 +190,7 @@ class ResearchReports:
                  json.dumps({"report_id": cur.lastrowid, "sha256": digest}), created_at),
             )
             return {"report_id": cur.lastrowid, "project_id": project_id,
-                    "content_sha256": digest, "snapshot": snapshot}
+                    "content_sha256": digest, "snapshot": snapshot,\n                    "markdown": self.render_markdown(snapshot)}
 
     def get(self, project_id, report_id):
         with self.connect() as db:
