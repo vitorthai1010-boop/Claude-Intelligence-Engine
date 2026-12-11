@@ -1,1 +1,3 @@
-"""Claude Intelligence Engine."""\n__version__ = "0.1.0"\n
+"""Claude Intelligence Engine."""
+
+__version__ = "0.1.0"
