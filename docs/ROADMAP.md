@@ -20,6 +20,7 @@
 ## 0.3.0 — Research quality
 - [ ] Evidence graph and source-to-claim relationships
 - [x] Reviewable contradiction candidate detection (lexical overlap + polarity cues; no automatic fact claims)
+- [x] Reviewable duplicate/near-duplicate memory candidates (token similarity; no automatic merges or deletion)
 - [ ] Provenance and freshness metadata
 - [ ] Reproducible research reports
 
