@@ -86,3 +86,38 @@ def test_unconfigured_embeddings_do_not_make_network_calls(tmp_path: Path):
     result = semantic.index_project("missing")
     assert result["configured"] is False
     assert semantic.search("missing", "anything")["mode"] == "lexical_only"
+
+
+
+def test_semantic_index_limit_processes_newest_first_and_leaves_older_docs_for_next_run(tmp_path: Path):
+    path = tmp_path / "cie.sqlite3"
+    store = _store(path)
+    ids = []
+    for content in ("Older football note", "Middle cooking note", "Newest goal note"):
+        ids.append(store.insert(
+            "notes", "alpha", ("content", "tags", "created_at"),
+            (content, "[]", "2026-12-11T00:00:00Z"), "note.create",
+        ))
+
+    semantic = SemanticMemory(path, FakeEmbeddings())
+    first = semantic.index_project("alpha", max_documents=2)
+    assert first["indexed"] == 2
+    assert first["remaining"] == 1
+    with semantic.connect() as db:
+        indexed_ids = {
+            row["record_id"] for row in db.execute(
+                "SELECT record_id FROM memory_embeddings WHERE project_id='alpha'"
+            )
+        }
+    assert indexed_ids == set(ids[1:])
+
+    second = semantic.index_project("alpha", max_documents=2)
+    assert second["indexed"] == 1
+    assert second["remaining"] == 0
+    with semantic.connect() as db:
+        all_indexed_ids = {
+            row["record_id"] for row in db.execute(
+                "SELECT record_id FROM memory_embeddings WHERE project_id='alpha'"
+            )
+        }
+    assert all_indexed_ids == set(ids)

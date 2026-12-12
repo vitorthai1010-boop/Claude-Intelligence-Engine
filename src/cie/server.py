@@ -12,8 +12,10 @@ from cie.consolidation import MemoryConsolidator
 from cie.evidence import EvidenceGraph
 from cie.provenance import SourceProvenance
 from cie.reports import ResearchReports
+from cie.backup import import_project_bundle
 
-settings=Settings.from_env(); store=Store(settings.database_path)
+settings=Settings.from_env()
+store=Store(settings.database_path)
 semantic_memory=SemanticMemory(settings.database_path, EmbeddingClient())
 consolidator=MemoryConsolidator(settings.database_path)
 evidence_graph=EvidenceGraph(settings.database_path)
@@ -55,7 +57,8 @@ def cie_get_project_context(project_id:str)->dict:
 def cie_save_note(project_id:str,content:str,tags_json:str="[]")->dict:
     """Save a project note; tags_json is a JSON array of strings."""
     tags=json.loads(tags_json)
-    if not isinstance(tags,list) or not all(isinstance(x,str) for x in tags): raise ValueError("Expected JSON string array")
+    if not isinstance(tags,list) or not all(isinstance(x,str) for x in tags):
+        raise ValueError("Expected JSON string array")
     rid=store.insert("notes",project_id,("content","tags","created_at"),(content,json.dumps(tags),datetime.now(timezone.utc).isoformat()),"note.create")
     return {"note_id":rid}
 
@@ -81,7 +84,8 @@ def cie_update_task_status(task_id:int,status:str)->dict:
 def cie_plan_task(goal:str,constraints_json:str="[]")->dict:
     """Create an adaptable six-step plan."""
     data=json.loads(constraints_json)
-    if not isinstance(data,list) or not all(isinstance(x,str) for x in data): raise ValueError("Expected JSON string array")
+    if not isinstance(data,list) or not all(isinstance(x,str) for x in data):
+        raise ValueError("Expected JSON string array")
     return plan_task(goal,data)
 
 @mcp.tool()
@@ -173,13 +177,10 @@ def cie_export_project(project_id:str)->dict:
 
 @mcp.tool()
 def cie_import_project(backup_json:str,new_project_id:str="")->dict:
-    """Import a versioned JSON backup, including evidence links when present."""
-    result=store.import_project(backup_json,new_project_id)
-    payload=json.loads(backup_json)
-    imported=evidence_graph.import_links(result["project_id"],payload.get("evidence_links",[]),result["id_maps"])
-    result["evidence_links_imported"]=imported
-    result["research_reports_imported"]=research_reports.import_reports(result["project_id"],payload.get("research_reports",[]))
-    return result
+    """Import a versioned project backup atomically across project-scoped subsystems."""
+    return import_project_bundle(
+        store, evidence_graph, research_reports, backup_json, new_project_id
+    )
 
 @mcp.tool()
 def cie_create_research_report(project_id:str,specification_json:str)->dict:
@@ -257,21 +258,24 @@ def cie_review_claim_source(project_id:str,link_id:int,assessment:str,note:str="
 def cie_review_evidence(claim:str,evidence_json:str)->dict:
     """Review supplied evidence using lexical overlap only."""
     evidence=json.loads(evidence_json)
-    if not isinstance(evidence,list) or not all(isinstance(x,str) for x in evidence): raise ValueError("Expected JSON string array")
+    if not isinstance(evidence,list) or not all(isinstance(x,str) for x in evidence):
+        raise ValueError("Expected JSON string array")
     return review_evidence(claim,evidence)
 
 @mcp.tool()
 def cie_audit_sources(sources_json:str)->dict:
     """Check source metadata completeness; does not authenticate sources."""
     sources=json.loads(sources_json)
-    if not isinstance(sources,list) or not all(isinstance(x,dict) for x in sources): raise ValueError("Expected JSON object array")
+    if not isinstance(sources,list) or not all(isinstance(x,dict) for x in sources):
+        raise ValueError("Expected JSON object array")
     return audit_sources(sources)
 
 @mcp.tool()
 def cie_evaluate_output(output:str,criteria_json:str)->dict:
     """Screen output for keyword coverage against a JSON string array."""
     criteria=json.loads(criteria_json)
-    if not isinstance(criteria,list) or not all(isinstance(x,str) for x in criteria): raise ValueError("Expected JSON string array")
+    if not isinstance(criteria,list) or not all(isinstance(x,str) for x in criteria):
+        raise ValueError("Expected JSON string array")
     return evaluate_output(output,criteria)
 
 @mcp.tool()

@@ -184,6 +184,14 @@ class Store:
             self.audit(db, "project.create", pid, {"name": name})
         return {"id": pid, "name": name, "description": description}
 
+    def delete_project(self, pid):
+        """Delete a project and all project-scoped data after a failed coordinated import."""
+        with self.connect() as db:
+            cur = db.execute("DELETE FROM projects WHERE id=?", (pid,))
+            if cur.rowcount:
+                db.execute("DELETE FROM audit_events WHERE project_id=?", (pid,))
+            return cur.rowcount > 0
+
     def list_projects(self):
         with self.connect() as db:
             return [dict(x) for x in db.execute(
